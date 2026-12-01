@@ -11,8 +11,10 @@ class Facility(models.Model):
     zip_code=models.CharField(max_length=10)
     sport_type=models.CharField(max_length=20)
     rating=models.FloatField(null=True,blank=True)
+    photo=models.CharField(max_length=100,blank=True,help_text='File name in static/images/courses/, e.g. "Van_Nuys.webp"')
 
     def __str__(self):
+        """Return the facility name."""
         return self.facility_name
 
 
@@ -25,6 +27,7 @@ class Sport(models.Model):
     facility=models.ForeignKey(Facility,on_delete=models.CASCADE,related_name="sports")
 
     def __str__(self):
+        """Return the sport's name."""
         return self.name
 
 
@@ -42,6 +45,7 @@ class Instructor(models.Model):
     contact_phone=models.CharField(max_length=20)
 
     def __str__(self):
+        """Return the instructor's full name."""
         return f"{self.first_name} {self.last_name}"
 
 class InstructorSchedule(models.Model):
@@ -113,15 +117,28 @@ class Session(models.Model):
     end_time=models.DateTimeField()
 
     def __str__(self):
+        """Return the session id and facility name."""
         return f"Session {self.id} at {self.facility.facility_name}"
 
 
 class TimeSlot(models.Model):
+<<<<<<< HEAD
         facility = models.ForeignKey(Facility, on_delete=models.CASCADE, related_name="slots")
         date = models.DateField()
         start_time = models.TimeField()
         price_per_player = models.DecimalField(max_digits=6, decimal_places=2)
         holes = models.PositiveSmallIntegerField(
+=======
+    facility = models.ForeignKey(Facility, on_delete=models.CASCADE, related_name="slots")
+    instructor = models.ForeignKey(
+                Instructor, on_delete=models.CASCADE, null=True, blank=True, related_name="slots"
+
+    )
+    date = models.DateField()
+    start_time = models.TimeField()
+    price_per_player = models.DecimalField(max_digits=6, decimal_places=2)
+    holes = models.PositiveSmallIntegerField(
+>>>>>>> 288b30995db8900c67450a6f4aa19f4a87b0df87
         choices=[(9, "9 holes"), (18, "18 holes")], null=True, blank=True
     )
         max_players = models.PositiveSmallIntegerField(default=4)
@@ -134,8 +151,15 @@ class Meta:
             )
         ]
 
+<<<<<<< HEAD
         def __str__(self):
             return f"{self.facility.facility_name} — {self.date} {self.start_time}"
+=======
+    def __str__(self):
+        """Return the facility name with the date and start time."""
+        return f"{self.facility.facility_name} — {self.date} {self.start_time}"
+>>>>>>> 288b30995db8900c67450a6f4aa19f4a87b0df87
+
 
 
 class Booking(models.Model):
@@ -158,6 +182,7 @@ class Booking(models.Model):
     card_last4 = models.CharField(max_length=4, null=True, blank=True)
 
     def __str__(self):
+<<<<<<< HEAD
         return f"{self.user} — {self.slot}"
 
 from django.core.exceptions import ValidationError
@@ -222,3 +247,9 @@ class FacilityPricing(models.Model):
             f"{self.start_time}-{self.end_time}: "
             f"${self.price_per_player}"
         )
+=======
+        """Return the user and the slot they booked."""
+        return f"{self.user} — {self.slot}"
+
+
+>>>>>>> 288b30995db8900c67450a6f4aa19f4a87b0df87
