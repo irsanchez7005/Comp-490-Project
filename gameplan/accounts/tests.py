@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import Profile, User, VerificationCode
-
+from .forms import EmailLoginForm
 
 class EditProfileTests(TestCase):
     @classmethod
@@ -256,3 +256,65 @@ class EditProfileTests(TestCase):
         self.assertRedirects(response, reverse('my_bookings'))
         booking.refresh_from_db()
         self.assertEqual(booking.status, Booking.Status.CANCELLED)
+
+class EmailLoginFormTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user1 = User.objects.create_user(
+            username='test1', email="test1@gmail.com", password='test1password123', email_verified=True, is_active=True
+        )
+        cls.user2 = User.objects.create_user(
+            username='test2', email='test2@gmail.com', password='test2password123', email_verified=False, is_active=False
+        )
+        cls.user3 = User.objects.create_user(
+            username='test3', email='test3@gmail.com', password='test3password123', email_verified=False, is_active=True
+        )
+        cls.user4 = User.objects.create_user(
+            username='test4', email='test4@gmail.com', password='test4password123', email_verified=True, is_active=False
+        )
+
+    def test_active_verified_user_can_login(self):
+        """User with verified email and active"""
+        form = EmailLoginForm(data={'username': 'test1@gmail.com', 'password': 'test1password123'})
+        self.assertTrue(form.is_valid())
+
+    def test_unverified_user_with_correct_password_gets_unverified_error(self):
+        """User with unverified email and not active"""
+        form = EmailLoginForm(data={'username': 'test2@gmail.com', 'password':'test2password123'})
+        self.assertFalse(form.is_valid())
+        self.assertTrue(form.has_error('__all__', code='unverified'))
+
+    def test_active_unverified_user_can_login(self):
+        """User with unverified email and active"""
+        form = EmailLoginForm(data={'username':'test3@gmail.com', 'password': 'test3password123'})
+        self.assertTrue(form.is_valid())
+
+    def test_email_not_registered_gets_invalid_login(self):
+        """User login with the email that is not in the database"""
+        form = EmailLoginForm(data={'username': 'nobody@gmail.com', 'password': 'nobodytest123'})
+        self.assertFalse(form.is_valid())
+        self.assertTrue(form.has_error('__all__', code='invalid_login'))
+
+    def test_inactive_verified_user_gets_invalid_login(self):
+        """User with verified email and not active"""
+        form = EmailLoginForm(data={'username': 'test4@gmail.com', 'password': 'test4password123'})
+        self.assertFalse(form.is_valid())
+        self.assertTrue(form.has_error('__all__', code='invalid_login'))
+
+    def test_blank_email_with_any_password_gets_field_error(self):
+        """User login with blank email and any password"""
+        form = EmailLoginForm(data={'username': '', 'password': 'password123'})
+        self.assertFalse(form.is_valid())
+        self.assertTrue(form.has_error('username', code='required'))
+
+    def test_blank_password_with_verified_email_gets_field_error(self):
+        """User login with email and blank password"""
+        form = EmailLoginForm(data={'username': 'test1@gmail.com', 'password': ''})
+        self.assertFalse(form.is_valid())
+        self.assertTrue(form.has_error('password', code='required'))
+
+    def test_unverified_with_wrong_password_gets_invalid_login(self):
+        """Unverified User login with wrong password"""
+        form = EmailLoginForm(data={'username': 'test2@gmail.com', 'password': 'thisiswrongpassword1'})
+        self.assertFalse(form.is_valid())
+        self.assertTrue(form.has_error('__all__', code='invalid_login'))
