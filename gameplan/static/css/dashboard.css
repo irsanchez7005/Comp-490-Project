@@ -73,9 +73,13 @@
 .profile-feed { display: flex; flex-direction: column; align-self: start; min-width: 0; min-height: 564px; background: var(--white); overflow-wrap: anywhere; }
 .profile-empty-state { flex: 1; display: grid; place-items: center; }
 .profile-page section { scroll-margin-top: 100px; }
+.profile-layout aside #about { min-height: 0; }
 .profile-bio, .profile-details { overflow-wrap: anywhere; font-size: 14px; line-height: 1.6; }
-.profile-details dt { margin-top: 10px; color: var(--muted); font-size: 12px; font-weight: 600; }
-.profile-details dd { margin: 0; }
+.profile-bio { margin: 4px 0 0; }
+.profile-details { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--border); line-height: 1.4; }
+.profile-details dt { color: var(--dark); font-size: 15px; font-weight: 600; }
+.profile-details dt:not(:first-child) { margin-top: 12px; }
+.profile-details dd { margin: 2px 0 0; font-weight: 400; }
 
 .edit-profile h1 { margin: 0 0 24px; }
 .profile-form-field { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 22px; overflow-wrap: anywhere; }
