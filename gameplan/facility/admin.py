@@ -3,7 +3,7 @@ from datetime import date, time, timedelta, datetime
 from django import forms
 from django.contrib import admin
 
-from .models import Facility, Sport, Instructor, Session, TimeSlot, Booking
+from .models import Facility, FacilityLayout, FacilityPhoto, Sport, Instructor, Session, TimeSlot, Booking
 
 
 class TimeSlotForm(forms.ModelForm):
@@ -44,7 +44,7 @@ def generate_tee_times(modeladmin, request, queryset):
                 )
                 if made:
                     created += 1
-                    current = (datetime.combine(date.min, current) + timedelta(minutes=INTERVAL)).time()
+                current = (datetime.combine(date.min, current) + timedelta(minutes=INTERVAL)).time()
 
 
     modeladmin.message_user(request, f"Created {created} tee times.")
@@ -87,10 +87,23 @@ class InstructorAdmin(admin.ModelAdmin):
     list_filter = ("lesson_type", "facility")
     search_fields = ("first_name", "last_name")
     actions = [generate_lesson_times]
+
+
+class FacilityPhotoInline(admin.TabularInline):
+    model = FacilityPhoto
+    extra = 0
+
+
+class FacilityLayoutInline(admin.StackedInline):
+    model = FacilityLayout
+    extra = 0
+
+
 @admin.register(Facility)
 class FacilityAdmin(admin.ModelAdmin):
     list_display = ("facility_name", "city", "sport_type", "rating")
     actions = [generate_tee_times]
+    inlines = [FacilityLayoutInline, FacilityPhotoInline]
 
 
 @admin.register(TimeSlot)

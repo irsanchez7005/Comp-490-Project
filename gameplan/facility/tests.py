@@ -1,13 +1,16 @@
 from datetime import datetime, time, timedelta, timezone as datetime_timezone
 from decimal import Decimal
-from unittest.mock import patch
+from io import StringIO
+from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.html import parse_html
 from django.urls import reverse
 from django.utils import timezone
 
+from .admin import generate_tee_times
 from .forms import PaymentForm
 from .models import Booking, Facility, TimeSlot
 from .pricing import calculate_receipt
@@ -729,3 +732,159 @@ class CourseFilterTests(TestCase):
         with self.assertNumQueries(1):
             response = self.search(available="1", golfers="2", sort="earliest")
             self.assert_courses(response, self.park, self.valley, self.premium)
+
+class CourseDetailTests(TestCase):
+    def setUp(self):
+        self.course = Facility.objects.create(
+            facility_name="Van Nuys Golf Club", city="Van Nuys", zip_code="91406",
+            sport_type="Golf", phone="Existing phone",
+        )
+
+    def test_populate_preserves_existing_data_and_can_be_repeated(self):
+        call_command("populate_course_details", dry_run=True, stdout=StringIO())
+        self.course.refresh_from_db()
+        self.assertEqual(self.course.description, "")
+        self.assertFalse(self.course.photos.exists())
+        for _ in range(2):
+            call_command("populate_course_details", stdout=StringIO())
+        self.course.refresh_from_db()
+        self.assertEqual(self.course.phone, "Existing phone")
+        self.assertEqual(self.course.photos.count(), 3)
+        self.assertEqual(list(self.course.layouts.values_list("holes", "par", "yardage", "slope")),
+                         [(18, 54, 2143, None), (9, 30, 1569, 81)])
+        response = self.client.get(reverse("facility_detail", args=[self.course.pk]))
+        self.assertTemplateUsed(response, "facility/facility_detail.html")
+        self.assertNotContains(response, "demo-image-credit")
+        self.assertEqual(
+            [photo.filename for photo in response.context["photos"]],
+            [f"van-nuys/gallery-{number}.jpg" for number in range(1, 5)],
+        )
+        self.assertContains(response, "Enhanced or generated image: Aerial view of a golf course at sunset")
+        for value in (self.course.description, "Executive course", "Par-3 course", "van-nuys/gallery-3.jpg",
+                      "destination=6550%20Odessa%20Ave", "View the official scorecard"):
+            self.assertContains(response, value)
+
+    def test_legacy_address_and_partial_layout_are_preserved(self):
+        course = Facility.objects.create(facility_name="Hansen Dam Golf", street_address="10400",
+                                         city="Pacoima", zip_code="91331", sport_type="Golf")
+        layout = course.layouts.create(name="Black tees", holes=18, yardage=6790)
+        call_command("populate_course_details", stdout=StringIO())
+        course.refresh_from_db()
+        layout.refresh_from_db()
+        self.assertEqual(course.facility_name, "Hansen Dam Golf")
+        self.assertEqual(course.street_address, "10400")
+        self.assertEqual(layout.yardage, 6790)
+        self.assertEqual(layout.slope, 124)
+        response = self.client.get(reverse("facility_detail", args=[course.pk]))
+        self.assertContains(response, "Hansen Dam Golf Course")
+        self.assertContains(response, "destination=10400%20Glenoaks%20Blvd")
+        self.assertContains(response, "Course photo unavailable")
+
+    def test_matching_sand_canyon_requires_location(self):
+        course = Facility.objects.create(facility_name="Sand Canyon Club", city="Santa Clarita",
+                                         street_address="27734 Sand Canyon Road", zip_code="91351", sport_type="Golf")
+        other = Facility.objects.create(facility_name="Sand Canyon Club", city="Pasadena", zip_code="91101",
+                                        sport_type="Golf")
+        call_command("populate_course_details", stdout=StringIO())
+        course.refresh_from_db()
+        other.refresh_from_db()
+        self.assertEqual(course.zip_code, "91351")
+        self.assertEqual(course.full_address, "27734 Sand Canyon Road, Santa Clarita, CA 91387")
+        self.assertEqual(course.layouts.count(), 3)
+        self.assertEqual(other.description, "")
+
+    def test_other_course_without_details_uses_same_template(self):
+        slot = create_slot()
+        response = self.client.get(reverse("facility_detail", args=[slot.facility_id]))
+        self.assertTemplateUsed(response, "facility/facility_detail.html")
+        self.assertContains(response, "Course photo unavailable")
+        self.assertContains(response, "Griffith Park")
+        self.assertNotContains(response, "Van Nuys")
+        self.assertNotContains(response, "View the official scorecard")
+
+
+    @override_settings(TIME_ZONE="UTC")
+    def test_van_nuys_presentation_booking_flow(self):
+        self.course.facility_name = "Van Nuys Golf Course"
+        self.course.official_name = "Van Nuys Golf Club"
+        self.course.save()
+        day = datetime(2026, 12, 7).date()
+        selected = self.course.slots.create(date=day, start_time=time(9, 30),
+                                            price_per_player=Decimal("45"), holes=18)
+        later = self.course.slots.create(date=day, start_time=time(11),
+                                         price_per_player=Decimal("45"), holes=18)
+        next_day = self.course.slots.create(date=day + timedelta(days=1), start_time=time(9, 30),
+                                            price_per_player=Decimal("45"), holes=18)
+        detail = reverse("facility_detail", args=[self.course.pk])
+        selection = {"slot_id": selected.pk, "golfers": 2}
+        now = datetime(2026, 12, 6, 12, tzinfo=datetime_timezone.utc)
+        with patch("django.utils.timezone.now", return_value=now):
+            self.assertContains(self.client.get(reverse("home")), 'action="/courses/"')
+            self.assertContains(self.client.get(reverse("courses"), {"q": self.course.display_name}), detail)
+            response = self.client.get(reverse("facility_search"), {"q": self.course.display_name})
+            self.assertEqual(response.json()["results"][0]["id"], self.course.pk)
+            response = self.client.get(detail)
+            self.assertEqual(response.context["slots"], [selected, later, next_day])
+            response = self.client.get(detail, {"date": "2026-12-07"})
+            self.assertEqual(response.context["slots"], [selected, later])
+            self.assertContains(response, "Monday, December 7, 2026")
+            response = self.client.get(detail, {"date": "2026-12-07", "time": "09:30"})
+            self.assertEqual(response.context["slots"], [selected])
+            self.assertContains(response, 'data-time="09:30"')
+            response = self.client.get(detail, {"date": "2026-12-09"})
+            self.assertContains(response, "No tee times available for December 9, 2026.")
+            response = self.client.get(reverse("checkout"), selection)
+            self.assertTrue(response.url.startswith(reverse("login")))
+            self.client.force_login(create_user())
+            response = self.client.get(reverse("checkout"), selection)
+            for label in ("Van Nuys Golf Club", "December 7, 2026", "9:30 AM", "2 players", "98.55"):
+                self.assertContains(response, label)
+            response = self.client.post(reverse("book_slot"), {**VALID_PAYMENT, **selection})
+            self.assertRedirects(response, reverse("my_bookings"))
+            booking = Booking.objects.get(slot=selected)
+            self.assertContains(self.client.get(reverse("my_bookings")), "Van Nuys Golf Club")
+            confirmation = reverse("booking_confirmation", args=[booking.pk])
+            self.assertContains(self.client.get(confirmation), "98.55")
+            self.client.post(reverse("cancel_booking", args=[booking.pk]))
+            booking.refresh_from_db()
+            self.assertEqual(booking.status, Booking.Status.CANCELLED)
+            response = self.client.get(detail, {"date": "2026-12-07", "time": "09:30"})
+            self.assertEqual(response.context["slots"][0].open_spots, selected.max_players)
+
+    def test_elapsed_slot_today_is_hidden_and_cannot_be_booked(self):
+        slot = create_slot(days_ahead=0)
+        now = datetime.combine(slot.date, time(10), tzinfo=datetime_timezone.utc)
+        self.client.force_login(create_user())
+        selection = {"slot_id": slot.pk, "golfers": 1}
+        with patch("django.utils.timezone.now", return_value=now):
+            url = reverse("facility_detail", args=[slot.facility_id])
+            response = self.client.get(url)
+            self.assertContains(response, "No upcoming tee times are available.")
+            self.assertFalse(response.context["slots_by_date"])
+            self.assertRedirects(self.client.get(reverse("checkout"), selection), url)
+            self.assertRedirects(self.client.post(reverse("book_slot"), {**selection, **VALID_PAYMENT}), url)
+        self.assertFalse(Booking.objects.exists())
+
+    def test_generator_advances_past_existing_times(self):
+        admin = Mock()
+        courses = Facility.objects.filter(pk=self.course.pk)
+        generate_tee_times(admin, None, courses)
+        self.assertEqual(self.course.slots.count(), 7 * 48)
+        existing = self.course.slots.first()
+        existing.price_per_player = Decimal("21.50")
+        existing.save()
+        original = TimeSlot.objects.get_or_create
+        visited = set()
+
+        def check_progress(**kwargs):
+            key = (kwargs["date"], kwargs["start_time"])
+            self.assertNotIn(key, visited)
+            visited.add(key)
+            return original(**kwargs)
+
+        with patch.object(TimeSlot.objects, "get_or_create", side_effect=check_progress):
+            generate_tee_times(admin, None, courses)
+        admin.message_user.assert_called_with(None, "Created 0 tee times.")
+        existing.refresh_from_db()
+        self.assertEqual(existing.price_per_player, Decimal("21.50"))
+        self.assertEqual(self.course.slots.count(), 7 * 48)

@@ -6,6 +6,7 @@ from django.db.models import Count, Exists, F, Min, OuterRef, Q, Subquery, Sum, 
 from django.db.models.functions import Coalesce, Lower
 from django.shortcuts import get_object_or_404, render, redirect
 from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_time
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -14,7 +15,7 @@ from django.views.decorators.http import require_POST
 from notifications.services import notify_booking_confirmed, notify_booking_cancelled
 
 from .forms import PaymentForm
-from .models import Facility, Booking, Instructor, TimeSlot
+from .models import Facility, FacilityPhoto, Booking, Instructor, TimeSlot
 from .pricing import calculate_receipt
 
 from django.http import JsonResponse
@@ -57,7 +58,8 @@ def _selection_error(slot, players):
     """Return an error message if the slot can't be booked, else None."""
     if slot is None or players is None: 
         return INVALID_SELECTION_MESSAGE
-    if slot.date < timezone.localdate(): 
+    now = timezone.localtime()
+    if (slot.date, slot.start_time) <= (now.date(), now.time()):
         return PAST_SLOT_MESSAGE
     if players > _open_spots(slot): 
         return SLOT_FULL_MESSAGE
@@ -190,10 +192,14 @@ def facility_list(request):
     if filters.get("q"):
         q = filters["q"]
         facilities = facilities.filter(
-            Q(facility_name__icontains=q) | Q(city__icontains=q) | Q(zip_code__istartswith=q)
+            Q(facility_name__icontains=q) | Q(official_name__icontains=q)
+            | Q(city__icontains=q) | Q(zip_code__istartswith=q)
         )
     if filters.get("course_name"):
-        facilities = facilities.filter(facility_name__icontains=filters["course_name"])
+        facilities = facilities.filter(
+            Q(facility_name__icontains=filters["course_name"])
+            | Q(official_name__icontains=filters["course_name"])
+        )
     if filters.get("location"):
         location = filters["location"]
         facilities = facilities.filter(Q(city__icontains=location) | Q(zip_code__istartswith=location))
@@ -263,14 +269,32 @@ def instructor_detail(request, pk):
 def facility_detail(request, pk):
     """Show one course with its calendar data and upcoming tee times."""
     facility = get_object_or_404(Facility, pk=pk)
-    today = timezone.localdate()
+    photos = list(facility.photos.all())
+    demo_captions = {
+        "van-nuys/gallery-1.jpg": "Golf ball next to the cup",
+        "van-nuys/gallery-2.jpg": "Golfer on a fairway at sunset",
+        "van-nuys/gallery-3.jpg": "Aerial view of a golf course at sunset",
+        "van-nuys/gallery-4.jpg": "Golfer on a palm-lined fairway",
+    }
+    if facility.display_name == "Van Nuys Golf Club" and facility.zip_code == "91406":
+        existing = {photo.filename: photo for photo in photos if not photo.image}
+        photos = [
+            existing.get(filename) or FacilityPhoto(filename=filename)
+            for filename in demo_captions
+        ] + [photo for photo in photos if photo.image or photo.filename not in demo_captions]
+    for photo in photos:
+        photo.demo_caption = demo_captions.get(photo.filename) if not photo.image else None
+    now = timezone.localtime()
 
-    selected_date = request.GET.get("date")
-    selected_time = request.GET.get("time")
+    try:
+        selected_date = parse_date(request.GET.get("date", ""))
+        selected_time = parse_time(request.GET.get("time", ""))
+    except ValueError:
+        selected_date = selected_time = None
 
     base = (
-        facility.slots
-        .filter(date__gte=today)
+        facility.slots.filter(instructor__isnull=True)
+        .filter(Q(date__gt=now.date()) | Q(date=now.date(), start_time__gt=now.time()))
         .annotate(
             taken=Coalesce(
                 Sum(
@@ -284,37 +308,36 @@ def facility_detail(request, pk):
         )
     )
 
+    base = base.filter(taken__lt=F("max_players")).order_by("date", "start_time", "pk")
+
     # Data the calendar needs, grouped by date.
     slots_by_date = {}
 
+    slots = []
     for s in base:
+        day = s.date.isoformat()
+        start = s.start_time.strftime("%H:%M")
+        s.open_spots = s.max_players - s.taken
+        if (not selected_date or selected_date == s.date) and (
+            not selected_time or selected_time.strftime("%H:%M") == start
+        ):
+            slots.append(s)
         slots_by_date.setdefault(
-            s.date.isoformat(), []
+            day, []
         ).append({
-            "time": s.start_time.strftime("%H:%M"),
+            "time": start,
             "label": s.start_time.strftime("%I:%M %p").lstrip("0"),
             "price": f"{s.price_per_player:.2f}",
-            "open": s.max_players - s.taken,
+            "open": s.open_spots,
             "holes": s.holes or "",
         })
-
-    # The cards shown below the picker.
-    slots = base
-
-    if selected_date:
-        slots = slots.filter(date=selected_date)
-
-    if selected_time:
-        slots = slots.filter(start_time=selected_time)
-
-    for s in slots:
-        s.open_spots = s.max_players - s.taken
 
     return render(
         request,
         "facility/facility_detail.html",
         {
             "facility": facility,
+            "photos": photos,
             "slots": slots,
             "slots_by_date": slots_by_date,
             "selected_date": selected_date,
@@ -337,7 +360,7 @@ def _create_paid_booking(slot, user, players, card_number):
     receipt = calculate_receipt(slot.price_per_player, players)
     with transaction.atomic():
         locked = TimeSlot.objects.select_for_update().get(pk=slot.pk)
-        if players > _open_spots(locked):
+        if _selection_error(locked, players):
             return None
         booking =Booking.objects.create(
             slot=locked, # Associate the booking with the locked TimeSlot to prevent overbooking.
@@ -440,9 +463,9 @@ def facility_search(request):
     results = []
     if q:
         matches = Facility.objects.filter(
-            Q(facility_name__icontains=q) | Q(city__icontains=q)
+            Q(facility_name__icontains=q) | Q(official_name__icontains=q) | Q(city__icontains=q)
         )[:8]
-        results = [ {"name": f.facility_name, "city": f.city, "id": f.pk} for f in matches ]
+        results = [ {"name": f.display_name, "city": f.city, "id": f.pk} for f in matches ]
     return JsonResponse({"results": results})
 
 """Initial view for the home page, which displays a selection of featured golf courses."""
