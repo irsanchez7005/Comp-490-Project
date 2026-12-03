@@ -52,7 +52,14 @@
 <div class="course-grid">
   {% for f in facilities %}
     <a class="course-card" href="{% url 'facility_detail' f.pk %}">
-      <div class="course-photo photo-placeholder">
+
+      {% if f.photo %}
+        {% static 'images/courses/'|add:f.photo as photo_url %}
+        <div class="course-photo" style="background-image: url('{{ photo_url }}');">
+      {% else %}
+        <div class="course-photo photo-placeholder">
+      {% endif %}
+          
         {% if f.slot_count %}
           <span class="badge">
             {{ f.slot_count }} tee time{{ f.slot_count|pluralize }}
@@ -62,7 +69,7 @@
         {% endif %}
       </div>
       <!-- Display the course information -->
-      <div class="course-info">
+      <div class="course-body">
         <h3>{{ f.facility_name }}</h3> <!-- Display the name of the golf course but from the facility object -->
         <p>{{ f.city }}</p>
 
