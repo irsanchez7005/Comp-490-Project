@@ -20,8 +20,6 @@ from django.conf.urls.static import static
 from django.urls import include, path
 from accounts import views as user_views
 from django.contrib.auth import views as auth_views
-from django.contrib.auth.decorators import login_required
-from django.views.generic import TemplateView
 from facility import views as facility_views
 
 """ This module defines the URL patterns for the gameplan project. It includes routes for various views such as home, courses, admin, user account management (registration, login, logout, profile), password reset, and facility-related views (facility list, facility detail, checkout, booking management). The urlpatterns list maps URL paths to their corresponding view functions or classes. Additionally, if the project is in DEBUG mode, it serves media files during development. """
@@ -37,8 +35,7 @@ urlpatterns = [
     path('verify/resend', user_views.resendCode, name='resendCode'),
     path('profile/', user_views.accountProfile, name='profile'),
     path('profile/edit/', user_views.editProfile, name='edit_profile'),
-    path('my-gameplan/', login_required(TemplateView.as_view(
-        template_name='accounts/my_gameplan/dashboard.html')), name='my_gameplan'),
+    path('my-gameplan/', user_views.my_gameplan, name='my_gameplan'),
     path('password-reset/',user_views.passwordResetRequest,
      name='password_reset'),
 

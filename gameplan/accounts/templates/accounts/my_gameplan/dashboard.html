@@ -31,7 +31,7 @@
     <div class="dashboard-cards">
       <div class="panel metric-card">
         <h2>Upcoming Course Bookings</h2>
-        <p class="muted">Not available yet</p>
+        <p><strong>{{ upcoming_count }}</strong></p>
       </div>
       <div class="panel metric-card">
         <h2>Upcoming Lessons</h2>
@@ -44,11 +44,36 @@
     </div>
 
     <section class="panel dashboard-section" aria-labelledby="upcoming-title">
-      <h2 id="upcoming-title">Upcoming</h2>
-      <div class="empty-state">
-        <strong>No bookings or lessons to display</strong>
-        <p>Your upcoming activity will appear here when this feature is available.</p>
+      <div class="dashboard-booking-heading">
+        <h2 id="upcoming-title">Upcoming</h2>
+        <a class="btn btn-light" href="{% url 'my_bookings' %}">View All Bookings</a>
       </div>
+      {% if upcoming_bookings %}
+      <ul class="dashboard-bookings">
+        {% for booking in upcoming_bookings %}
+        <li class="dashboard-booking">
+          <div>
+            <h3>{{ booking.slot.facility.display_name }}</h3>
+            <p>{{ booking.slot.date|date:"D, M j, Y" }} at {{ booking.slot.start_time|time:"g:i A" }}</p>
+            <p class="muted">
+              {{ booking.num_players }} player{{ booking.num_players|pluralize }}
+              {% if booking.slot.holes %}&middot; {{ booking.slot.holes }} holes{% endif %}
+              {% if booking.total != None %}&middot; ${{ booking.total }} total{% endif %}
+            </p>
+          </div>
+          <div class="dashboard-booking-actions">
+            <span class="status-pill">{{ booking.get_status_display }}</span>
+            <a class="btn" href="{% url 'booking_confirmation' booking.pk %}">View Booking</a>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <div class="empty-state">
+        <strong>No upcoming bookings</strong>
+        <a class="btn" href="{% url 'courses' %}">Book a Tee Time</a>
+      </div>
+      {% endif %}
     </section>
 
     <section class="panel dashboard-section" aria-labelledby="saved-title">
