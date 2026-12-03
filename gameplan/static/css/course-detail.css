@@ -1,0 +1,69 @@
+.course-detail { max-width: 1360px; margin: auto; padding: 24px clamp(16px, 3vw, 42px) 54px; }
+.course-detail .back-link { display: inline-block; margin-bottom: 16px; }
+.course-gallery { position: relative; display: grid; place-items: center; height: clamp(230px, 34vw, 460px); overflow: hidden; border-radius: 18px; background: var(--dark); color: white; }
+.course-gallery img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.course-gallery [hidden] { display: none; }
+.course-gallery .gallery-controls { bottom: 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  .gallery-photo:not([hidden]) { animation: detail-fade .22s ease-out; }
+  @keyframes detail-fade { from { opacity: .65; } to { opacity: 1; } }
+}
+.detail-heading { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin: 26px 0; }
+.detail-heading h1 { margin: 4px 0; color: var(--dark); font-size: clamp(30px, 3.5vw, 46px); line-height: 1.1; letter-spacing: -.035em; }
+.detail-heading p { margin: 0; }
+.detail-heading .btn { flex-shrink: 0; margin: 0; }
+.detail-type { font-weight: 700; color: var(--green); }
+.detail-columns { display: grid; grid-template-columns: minmax(0, 55fr) minmax(0, 45fr); gap: 16px; align-items: start; }
+.detail-panel { min-width: 0; padding: clamp(16px, 2vw, 24px); border: 1px solid var(--border); border-radius: 16px; background: white; box-shadow: var(--shadow-sm); }
+.detail-panel h2 { margin: 0 0 10px; color: var(--dark); font-size: 22px; }
+.detail-panel p { line-height: 1.6; }
+.detail-panel p:last-child, .layout-facts:last-child { margin-bottom: 0; }
+.detail-panel a:not(.btn) { color: var(--green); text-decoration: underline; }
+.course-details > * + *, .detail-scorecard-divider { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border); }
+.detail-scorecard h3 { margin: 0 0 6px; color: var(--dark); font-size: 16px; }
+.detail-extras { display: grid; gap: 16px; }
+.detail-extras > section { min-width: 0; overflow-wrap: anywhere; }
+@media (min-width: 1000px) {
+  .detail-extras.has-amenities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.layout-facts { padding: 14px 16px; border-left: 3px solid var(--green); background: var(--mint); margin: 10px 0; }
+.layout-facts h3 { margin: 0; font-size: 16px; }
+.layout-facts dl { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 8px 0 0; }
+.layout-facts dt { color: var(--muted); font-size: 13px; }
+.layout-facts dd { margin: 2px 0 0; font-weight: 700; }
+.amenity-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.amenity-list li { padding: 7px 12px; border: 1px solid var(--border); border-radius: 20px; }
+.detail-booking { scroll-margin-top: 90px; }
+.detail-booking .tee-times {
+  grid-template-columns: 1fr;
+  gap: 8px;
+  max-width: none;
+  max-height: clamp(300px, 58vh, 560px);
+  margin-top: 14px;
+  padding: 4px;
+  overflow-y: auto;
+}
+.detail-booking .tee-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  height: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+.detail-booking .card-header { justify-content: start; gap: 4px 12px; padding: 0; flex-wrap: wrap; white-space: normal; }
+.detail-booking .card-header time { font-size: 18px; }
+.slot-price { font-size: 13px; color: var(--muted); }
+.slot-price strong { font-size: 16px; color: var(--dark); }
+.detail-booking .details { gap: 6px 14px; flex-wrap: wrap; }
+.detail-booking .details span::before { display: none; }
+.detail-booking .tee-card button { grid-column: 2; grid-row: 1 / span 2; min-height: 44px; }
+@media (max-width: 760px) {
+  .detail-columns { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .detail-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .course-gallery .photo-credit { top: 12px; bottom: auto; }
+}
+.photo-credit { position: absolute; bottom: 18px; left: 16px; padding: 7px 12px; border-radius: 20px; background: rgba(5,35,24,.88); color: white; font-size: 13px; }

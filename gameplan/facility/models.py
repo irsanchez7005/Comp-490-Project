@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 #This is for facilities, sport, reviews
@@ -13,9 +14,73 @@ class Facility(models.Model):
     rating=models.FloatField(null=True,blank=True)
     photo=models.CharField(max_length=100,blank=True,help_text='File name in static/images/courses/, e.g. "Van_Nuys.webp"')
 
+    official_name = models.CharField(max_length=120, blank=True)
+    visitor_address = models.CharField(max_length=250, blank=True, help_text="Use when the course entrance differs from the listing address.")
+    description = models.TextField(blank=True)
+    state = models.CharField(max_length=30, blank=True)
+    course_type = models.CharField(max_length=80, blank=True)
+    amenities = models.TextField(blank=True, help_text="One verified amenity per line.")
+    phone = models.CharField(max_length=30, blank=True)
+    website = models.URLField(blank=True)
+    scorecard_url = models.URLField(blank=True)
+
+    @property
+    def display_name(self):
+        return self.official_name or self.facility_name
+
+    @property
+    def cover_photo(self):
+        if self.photo == "Van_Nuys.webp":
+            return "Van_Nuys.jpg"
+        return self.photo
+
+    @property
+    def full_address(self):
+        if self.visitor_address:
+            return self.visitor_address
+        locality = " ".join(filter(None, [self.state, self.zip_code]))
+        return ", ".join(filter(None, [self.street_address, self.city, locality]))
+
     def __str__(self):
         """Return the facility name."""
         return self.facility_name
+
+
+class FacilityLayout(models.Model):
+    facility = models.ForeignKey(Facility, on_delete=models.CASCADE, related_name="layouts")
+    name = models.CharField(max_length=100)
+    holes = models.PositiveSmallIntegerField(null=True, blank=True)
+    par = models.PositiveSmallIntegerField(null=True, blank=True)
+    yardage = models.PositiveSmallIntegerField(null=True, blank=True)
+    course_rating = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
+    slope = models.PositiveSmallIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [models.UniqueConstraint(fields=["facility", "name"], name="unique_facility_layout")]
+
+    def __str__(self):
+        return self.name
+
+
+class FacilityPhoto(models.Model):
+    facility = models.ForeignKey(Facility, on_delete=models.CASCADE, related_name="photos")
+    image = models.ImageField(upload_to="courses/", blank=True)
+    filename = models.CharField(max_length=150, blank=True, help_text="Path inside static/images/courses/.")
+    caption = models.CharField(max_length=150, blank=True)
+    source_url = models.URLField(blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "pk"]
+        constraints = [models.UniqueConstraint(fields=["facility", "filename"], condition=~models.Q(filename=""), name="unique_facility_photo")]
+
+    def clean(self):
+        if not self.image and not self.filename:
+            raise ValidationError("Upload a photo or enter a static image path.")
+
+    def __str__(self):
+        return self.caption or self.filename or self.image.name
 
 
 class Sport(models.Model):

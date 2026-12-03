@@ -100,8 +100,8 @@
         <!-- Course cards will be generated here -->
         {% for f in facilities %}
     <a class="course-card" href="/facilities/{{ f.pk }}/"> 
-        {% if f.photo %}
-          {% static 'images/courses/'|add:f.photo as photo_url %}
+        {% if f.cover_photo %}
+          {% static 'images/courses/'|add:f.cover_photo as photo_url %}
         {% else %}
           {% static 'images/courses/ranchogolf.jpg' as photo_url %}
         {% endif %}
@@ -115,7 +115,7 @@
       </div>
 <!-- Course body -->
       <div class="course-body">
-        <h3>{{ f.facility_name }}</h3>
+        <h3>{{ f.display_name }}</h3>
 
         {% if f.rating is not None %}
         <p class="stars">★ {{ f.rating }}</p>

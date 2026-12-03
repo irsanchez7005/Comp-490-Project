@@ -19,7 +19,7 @@
       </div>
 <!-- Display the location of the booking -->
       <div class="booking-where">
-        <h3>{{ b.slot.facility.facility_name }}</h3>
+        <h3>{{ b.slot.facility.display_name }}</h3>
         <p>
           {{ b.num_players }} player{{ b.num_players|pluralize }} <!-- Display the number of players for the booking -->
           {% if b.slot.holes %}· {{ b.slot.holes }} holes{% endif %} <!-- Display the number of holes for the booking if available -->
