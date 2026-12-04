@@ -42,19 +42,24 @@ class EditProfileTests(TestCase):
         Image.new("RGB", (20, 20), "green").save(image, format=image_format)
         return SimpleUploadedFile(name, image.getvalue(), content_type=Image.MIME[image_format])
 
-    def test_edit_page_loads_existing_information(self):
+    def test_edit_popup_loads_existing_information(self):
+        # Editing happens in a popup on the profile page; /profile/edit/ only receives the form.
         self.assertEqual(reverse('edit_profile'), '/profile/edit/')
         response = self.client.get(reverse('profile'))
-        self.assertContains(response, 'href="/profile/edit/"')
-        response = self.client.get(reverse('edit_profile'))
-        self.assertTemplateUsed(response, 'accounts/edit_profile.html')
-        self.assertTemplateUsed(response, 'accounts/base.html')
-        self.assertContains(response, 'enctype="multipart/form-data"')
+        self.assertTemplateUsed(response, 'accounts/profile.html')
+        self.assertContains(response, 'href="/profile/edit/" data-edit-open')  # the Edit Profile button
+        self.assertContains(response, 'action="/profile/edit/"')
         self.assertContains(response, 'csrfmiddlewaretoken')
         self.assertContains(response, 'list="golf-skill-levels"')
         self.assertContains(response, '<option value="Intermediate">')
+        self.assertNotContains(response, 'data-open-on-load')  # closed until the button is clicked
         for field, value in self.data.items():
             self.assertEqual(str(response.context['form'][field].value()), value)
+
+    def test_old_edit_page_opens_the_popup(self):
+        response = self.client.get(reverse('edit_profile'))
+        self.assertRedirects(response, '/profile/?edit=1')
+        self.assertContains(self.client.get('/profile/?edit=1'), 'data-open-on-load')
 
     def test_save_persists_after_refresh_and_login(self):
         self.data.update(bio="Learning to golf", city="Los Angeles", zip_code="90001-1234",
@@ -76,27 +81,22 @@ class EditProfileTests(TestCase):
                 self.assertContains(response, value)
 
     def test_upload_replace_and_keep_images_when_editing_bio(self):
-        response = self.client.post(reverse('edit_profile'), {
-            **self.data, 'avatar': self.image_upload(),
-            'cover_image': self.image_upload('cover.png'),
-        })
-        self.assertRedirects(response, reverse('profile'))
+        for name, upload in (('avatar', self.image_upload()), ('cover_image', self.image_upload('cover.png'))):
+            self.assertEqual(self.post_photo({name: upload}).status_code, 200)
         self.profile.refresh_from_db()
         for field in (self.profile.avatar, self.profile.cover_image):
             self.assertTrue(field.storage.exists(field.name))
             self.assertContains(self.client.get(reverse('profile')), field.url)
-            self.assertContains(self.client.get(reverse('edit_profile')), field.url)
         old_avatar = self.profile.avatar.name
         cover = self.profile.cover_image.name
-        response = self.client.post(reverse('edit_profile'), {
-            **self.data, 'avatar': self.image_upload('new-avatar.png'),
-        })
-        self.assertRedirects(response, reverse('profile'))
+        self.post_photo({'avatar': self.image_upload('new-avatar.png')})
         self.profile.refresh_from_db()
         self.assertNotEqual(self.profile.avatar.name, old_avatar)
+        self.assertFalse(self.profile.avatar.storage.exists(old_avatar))  # the replaced file is deleted
         avatar = self.profile.avatar.name
+        # Saving the text fields leaves both photos alone, even if a photo is sneaked into the request.
         self.data['bio'] = 'An updated bio'
-        self.client.post(reverse('edit_profile'), self.data)
+        self.client.post(reverse('edit_profile'), {**self.data, 'avatar-clear': 'on', 'cover_image': self.image_upload('x.png')})
         self.profile.refresh_from_db()
         self.assertEqual(self.profile.bio, self.data['bio'])
         self.assertEqual(self.profile.city, self.data['city'])
@@ -107,28 +107,40 @@ class EditProfileTests(TestCase):
     def test_optional_fields_and_image_removal(self):
         self.profile.avatar.save('avatar.png', self.image_upload())
         self.profile.cover_image.save('cover.png', self.image_upload())
+        old_files = (self.profile.avatar.name, self.profile.cover_image.name)
+        for name in ('avatar', 'cover_image'):
+            self.assertEqual(self.post_photo({f'{name}-clear': 'on'}).status_code, 200)
         response = self.client.post(reverse('edit_profile'), {
-            'avatar-clear': 'on', 'cover_image-clear': 'on',
             'bio': '', 'city': '', 'zip_code': '', 'skill_level': '', 'handicap': '',
         }, follow=True)
         self.assertRedirects(response, reverse('profile'))
         self.profile.refresh_from_db()
         self.assertFalse(self.profile.avatar)
         self.assertFalse(self.profile.cover_image)
+        for old in old_files:
+            self.assertFalse(self.profile.avatar.storage.exists(old))  # removed photos are deleted from media/
         self.assertIsNone(self.profile.handicap)
         self.assertContains(response, '<div class="profile-avatar-xl">G</div>', html=True)
         self.assertContains(response, 'Not shared')
 
     def test_cancel_returns_without_saving(self):
-        response = self.client.get(reverse('edit_profile'))
-        self.assertContains(response, '<a class="btn btn-outline" href="/profile/">Cancel</a>', html=True)
-        self.client.get(reverse('profile'))
+        response = self.client.get(reverse('profile'))
+        # The popup's Cancel button, and its ✕ which is also a plain link back to the profile
+        self.assertContains(response, '<button class="btn btn-outline" type="button" data-edit-close>Cancel</button>', html=True)
+        self.assertContains(response, 'class="edit-dialog-close" href="/profile/"')
         self.profile.refresh_from_db()
         self.assertEqual(self.profile.bio, 'Weekend golfer')
 
+    def test_invalid_save_reopens_the_popup_with_the_saved_page_behind_it(self):
+        response = self.client.post(reverse('edit_profile'), {**self.data, 'city': 'Pasadena', 'zip_code': 'abc'})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-open-on-load')
+        self.assertContains(response, 'value="Pasadena"')  # what was typed stays in the popup
+        self.assertEqual(response.context['profile'].city, 'Northridge')  # the page still shows the saved city
+
     def test_user_without_profile_can_edit(self):
         self.profile.delete()
-        response = self.client.get(reverse('edit_profile'))
+        response = self.client.get(reverse('profile'))
         self.assertEqual(response.status_code, 200)
         self.assertTrue(Profile.objects.filter(user=self.user).exists())
         Profile.objects.filter(user=self.user).delete()
@@ -182,13 +194,10 @@ class EditProfileTests(TestCase):
                                        content_type='image/png')
             for upload in (corrupt, large, self.image_upload('photo.bmp', 'BMP')):
                 with self.subTest(field=field, file=upload.name):
-                    response = self.client.post(reverse('edit_profile'), {
-                        **self.data, 'bio': 'Do not save this', field: upload,
-                    })
-                    self.assertEqual(response.status_code, 200)
-                    self.assertIn(field, response.context['form'].errors)
+                    response = self.post_photo({field: upload})
+                    self.assertEqual(response.status_code, 400)
+                    self.assertTrue(response.json()['error'])
                     self.profile.refresh_from_db()
-                    self.assertEqual(self.profile.bio, 'Weekend golfer')
                     self.assertFalse(getattr(self.profile, field))
 
     def test_profile_text_is_escaped(self):
@@ -197,6 +206,47 @@ class EditProfileTests(TestCase):
         }, follow=True)
         self.assertContains(response, '&lt;script&gt;alert(1)&lt;/script&gt;')
         self.assertNotContains(response, '<script>alert(1)</script>')
+
+    # --- Changing photos from the profile page (profile_photo view, used by profile_photos.js) ---
+
+    def post_photo(self, data):
+        return self.client.post(reverse('profile_photo'), data, HTTP_ACCEPT='application/json')
+
+    def test_photo_upload_saves_immediately_and_keeps_the_other_photo(self):
+        self.profile.cover_image.save('cover.png', self.image_upload('cover.png'))
+        cover = self.profile.cover_image.name
+        response = self.post_photo({'avatar': self.image_upload('avatar.png')})
+        self.assertEqual(response.status_code, 200)
+        self.profile.refresh_from_db()
+        self.assertTrue(self.profile.avatar)
+        self.assertEqual(self.profile.cover_image.name, cover)  # untouched
+        self.assertEqual(response.json(), {'avatar_url': self.profile.avatar.url, 'cover_url': self.profile.cover_image.url})
+        self.assertEqual(self.profile.bio, 'Weekend golfer')  # text fields untouched
+        # the header avatar shows the new photo on every page, and so does the My GamePlan sidebar
+        self.assertContains(self.client.get(reverse('home')), f'<img src="{self.profile.avatar.url}" alt="">', html=True)
+        self.assertContains(self.client.get(reverse('my_gameplan')),
+                            f'<div class="account-initial" aria-hidden="true"><img src="{self.profile.avatar.url}" alt=""></div>', html=True)
+
+    def test_photo_remove(self):
+        self.profile.avatar.save('avatar.png', self.image_upload())
+        response = self.post_photo({'avatar-clear': 'on'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()['avatar_url'])
+        self.profile.refresh_from_db()
+        self.assertFalse(self.profile.avatar)
+
+    def test_photo_rejects_bad_files_with_a_message(self):
+        response = self.post_photo({'avatar': self.image_upload('photo.bmp', 'BMP')})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['error'], 'Choose a JPEG, PNG, GIF, or WebP image.')
+        self.profile.refresh_from_db()
+        self.assertFalse(self.profile.avatar)
+
+    def test_photo_needs_login_and_post(self):
+        self.assertEqual(self.client.get(reverse('profile_photo')).status_code, 405)
+        self.client.logout()
+        response = self.client.post(reverse('profile_photo'), {'avatar-clear': 'on'})
+        self.assertRedirects(response, '/login/?next=/profile/photo/')
 
     def test_account_pages_and_settings_still_work(self):
         for name in ('home', 'settings', 'my_gameplan', 'my_bookings', 'courses'):

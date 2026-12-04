@@ -19,7 +19,9 @@ from .forms import AccountRegisterForm
 from django.contrib.auth.decorators import login_required
 from .verification import send_email_code, send_password_reset_code,seconds_until_can_send, codeLockSeconds, MAX_CODE_ATTEMPTS, CODE_LOCK_SECONDS
 from .models import User, VerificationCode, Profile
-from .forms import VerifyCodeForm, EmailLoginForm, ProfileForm,PasswordResetRequestForm, UserNameForm,EmailForm,ConfirmPasswordForm
+from .forms import VerifyCodeForm, EmailLoginForm, ProfileForm, ProfilePhotoForm, PasswordResetRequestForm, UserNameForm,EmailForm,ConfirmPasswordForm
+from django.http import JsonResponse
+from django.urls import reverse
 from django.views.decorators.http import require_POST
 from django.contrib.auth.views import LoginView
 from django.contrib.auth.forms import SetPasswordForm
@@ -128,21 +130,71 @@ def resendCode(request):
 
 @login_required
 def accountProfile(request):
+    """The profile page. It also holds the "Edit profile" popup (form), opened by the Edit Profile button,
+    or straight away when the address ends in ?edit=1."""
     profile_obj, _ = Profile.objects.get_or_create(user=request.user)
-    return render(request, "accounts/profile.html", {"profile": profile_obj})
+    return render(request, "accounts/profile.html", {
+        "profile": profile_obj,
+        "form": ProfileForm(instance=profile_obj),
+        "open_edit": request.GET.get("edit") == "1",
+    })
 
 @login_required
 def editProfile(request):
+    """Save the "Edit profile" popup on the profile page.
+
+    There is no separate edit page any more: a GET goes to the profile with the popup open. If the form has
+    errors, the profile page is shown again with the popup open and the errors in it.
+    """
     profile_obj, _ = Profile.objects.get_or_create(user=request.user)
-    if request.method == "POST":
-        form = ProfileForm(request.POST, request.FILES, instance=profile_obj)
-        if form.is_valid():
-            form.save()
-            messages.success(request, "Profile updated.")
-            return redirect("profile")
-    else:
-        form = ProfileForm(instance=profile_obj)
-    return render(request, "accounts/edit_profile.html", {"form": form})
+    if request.method != "POST":
+        return redirect(f"{reverse('profile')}?edit=1")
+    form = ProfileForm(request.POST, instance=profile_obj)  # text fields only; photos go through updateProfilePhoto
+    if form.is_valid():
+        form.save()
+        messages.success(request, "Profile updated.")
+        return redirect("profile")
+    # A failed ModelForm has already copied the rejected values onto profile_obj, so show the page
+    # itself from a fresh copy of the saved profile; only the popup shows what was typed.
+    return render(request, "accounts/profile.html", {
+        "profile": Profile.objects.get(pk=profile_obj.pk),
+        "form": form,
+        "open_edit": True,
+    })
+
+@login_required
+@require_POST
+def updateProfilePhoto(request):
+    """Change or remove the profile picture / cover photo (the photo menu in the Edit profile popup).
+
+    Send one photo at a time: a new file (``avatar`` or ``cover_image``) or ``<name>-clear=on`` to remove it.
+    profile_photos.js calls this with fetch and gets JSON back (the new photo URLs, or an error), so the page
+    updates without reloading. A normal form post is redirected back to the profile.
+    The photo file that was replaced or removed is deleted, so old uploads don't pile up in media/.
+    """
+    profile_obj, _ = Profile.objects.get_or_create(user=request.user)
+    # Note the current files now: validating the form already changes profile_obj's fields.
+    previous_files = {name: getattr(profile_obj, name).name for name in ("avatar", "cover_image")}
+    form = ProfilePhotoForm(request.POST, request.FILES, instance=profile_obj)
+    wants_json = "application/json" in request.headers.get("Accept", "")
+    if form.is_valid():
+        profile_obj = form.save()
+        for name, old_file in previous_files.items():
+            field_file = getattr(profile_obj, name)
+            if old_file and old_file != field_file.name:
+                field_file.storage.delete(old_file)
+        if wants_json:
+            return JsonResponse({
+                "avatar_url": profile_obj.avatar.url if profile_obj.avatar else None,
+                "cover_url": profile_obj.cover_image.url if profile_obj.cover_image else None,
+            })
+        messages.success(request, "Photo updated.")
+        return redirect("profile")
+    error = next(iter(form.errors.values()))[0]
+    if wants_json:
+        return JsonResponse({"error": error}, status=400)
+    messages.error(request, error)
+    return redirect("profile")
 
 PASSWORD_VERIFY_SECONDS=300
 

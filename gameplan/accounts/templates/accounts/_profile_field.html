@@ -1,0 +1,11 @@
+{% comment %}
+  One labelled text field in the Edit profile popup (profile.html), with its help text and errors.
+  Django adds aria-describedby="<id>_helptext" to the input, which matches the <small> below.
+  Expects: field (a bound form field)
+{% endcomment %}
+<div class="profile-form-field{% if field.errors %} has-error{% endif %}">
+  <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+  {{ field }}
+  {% if field.help_text %}<small class="muted" id="{{ field.id_for_label }}_helptext">{{ field.help_text }}</small>{% endif %}
+  {% if field.errors %}<div class="field-errors">{{ field.errors }}</div>{% endif %}
+</div>

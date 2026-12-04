@@ -71,7 +71,47 @@ class EmailLoginForm(AuthenticationForm):
     def clean_username(self):
         return self.cleaned_data['username'].strip().lower()
 
+PHOTO_FIELDS = ('avatar', 'cover_image')
+PHOTO_LABELS = {'avatar': 'Profile picture', 'cover_image': 'Cover photo'}
+PHOTO_WIDGETS = {
+    name: forms.ClearableFileInput(attrs={'accept': 'image/jpeg,image/png,image/gif,image/webp'})
+    for name in PHOTO_FIELDS
+}
+
+
+class ProfileImageChecksMixin:
+    """Reject uploaded profile/cover photos over 5 MB or not JPEG, PNG, GIF, or WebP.
+
+    Only newly uploaded files are checked (``name in self.files``); a photo that is already saved is left alone.
+    """
+    def clean(self):
+        cleaned_data = super().clean()
+        for name in PHOTO_FIELDS:
+            image = cleaned_data.get(name)
+            if image and name in self.files:
+                if image.size > 5 * 1024 * 1024:
+                    self.add_error(name, "Choose an image no larger than 5 MB.")
+                elif image.image.format not in ('JPEG', 'PNG', 'GIF', 'WEBP'):
+                    self.add_error(name, "Choose a JPEG, PNG, GIF, or WebP image.")
+        return cleaned_data
+
+
+class ProfilePhotoForm(ProfileImageChecksMixin, forms.ModelForm):
+    """Change or remove the profile picture / cover photo (the photo menu in the Edit profile popup).
+    This is the only form that saves photos; ProfileForm handles the text fields.
+
+    Send only the photo being changed: a photo that isn't in the request (no file, no "<name>-clear")
+    keeps its saved value, so changing the avatar never touches the cover and vice versa.
+    """
+    class Meta:
+        model = Profile
+        fields = list(PHOTO_FIELDS)
+        labels = PHOTO_LABELS
+        widgets = PHOTO_WIDGETS
+
+
 class ProfileForm(forms.ModelForm):
+    """The text fields of the Edit profile popup. Photos are saved separately by ProfilePhotoForm."""
     zip_code = forms.RegexField(
         regex=r'^[0-9]{5}(-[0-9]{4})?$', required=False, max_length=10,
         label="ZIP code", help_text="Use five digits or ZIP+4, such as 91306 or 91306-1234.",
@@ -85,31 +125,16 @@ class ProfileForm(forms.ModelForm):
 
     class Meta:
         model = Profile
-        fields = ['avatar', 'cover_image', 'bio', 'city', 'zip_code', 'skill_level', 'handicap']
-        labels = {'avatar': 'Profile picture', 'cover_image': 'Cover photo', 'skill_level': 'Golf skill level'}
+        fields = ['bio', 'city', 'zip_code', 'skill_level', 'handicap']
+        labels = {'skill_level': 'Golf skill level'}
         widgets = {
             'bio': forms.Textarea(attrs={'rows': 4}),
             'city': forms.TextInput(attrs={'autocomplete': 'address-level2'}),
             'skill_level': forms.TextInput(attrs={'list': 'golf-skill-levels', 'placeholder': 'Choose or enter your skill level'}),
-            'avatar': forms.ClearableFileInput(attrs={'accept': 'image/jpeg,image/png,image/gif,image/webp'}),
-            'cover_image': forms.ClearableFileInput(attrs={'accept': 'image/jpeg,image/png,image/gif,image/webp'}),
         }
         help_texts = {
             'bio': 'Tell us about yourself (up to 500 characters).',
-            'avatar': 'JPEG, PNG, GIF, or WebP. Maximum 5 MB.',
-            'cover_image': 'JPEG, PNG, GIF, or WebP. Maximum 5 MB. A wide photo works best.',
         }
-
-    def clean(self):
-        cleaned_data = super().clean()
-        for name in ('avatar', 'cover_image'):
-            image = cleaned_data.get(name)
-            if image and name in self.files:
-                if image.size > 5 * 1024 * 1024:
-                    self.add_error(name, "Choose an image no larger than 5 MB.")
-                elif image.image.format not in ('JPEG', 'PNG', 'GIF', 'WEBP'):
-                    self.add_error(name, "Choose a JPEG, PNG, GIF, or WebP image.")
-        return cleaned_data
 
 class VerifyCodeForm(forms.Form):
     """

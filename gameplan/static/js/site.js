@@ -425,19 +425,8 @@ document.addEventListener("DOMContentLoaded", () => {
     // Start the autoplay when the page is first loaded. This begins the automatic slide switching for the carousel.
     startAutoplay();
   });
-// Pre-fill the search bar's date picker with today's date and set the minimum selectable date to today. This ensures that users cannot select a past date for their search, improving the user experience and preventing invalid searches.
-  const dateInput = document.querySelector('.hero-search input[type="date"]');
-  if (dateInput && !dateInput.value) {
-    // Adjust for the visitor's local timezone to ensure that the date is accurate regardless of where they are located. This is done by subtracting the timezone offset from the current date and time, converting it to an ISO string, and then extracting just the date portion (YYYY-MM-DD).
-    const today = new Date();
-    const localToday = new Date(
-      today.getTime() - today.getTimezoneOffset() * 60000,
-    )
-      .toISOString()
-      .slice(0, 10);
-    dateInput.min = localToday;  // Prevent users from selecting a date earlier than today by setting the minimum date attribute of the date input field.
-    dateInput.value = localToday; // set today as the default value of the date input field, so that users see today's date pre-filled when they first load the page.
-  }
+  setUpHeroSearchPickers();
+  setUpCoursePagePickers();
 
   //let visitors save their favorite courses by clicking the heart icon. When clicked, the heart icon toggles between a filled and an empty state, indicating whether the course is saved or not. The aria-pressed attribute is also updated for accessibility, allowing screen readers to announce the current state of the button.
   document.querySelectorAll(".heart").forEach((button) => {
@@ -545,7 +534,7 @@ document.addEventListener("DOMContentLoaded", () => {
               panel.innerHTML = '<p class="search-empty">No courses found</p>';
             } else {
               // Check if a data is already selected in the date picker, and if so, include it in the search results links. This allows users to see available courses for a specific date if they have already chosen one.
-              const dateField = input.form && input.form.querySelector('input[type="date"]');
+              const dateField = input.form && input.form.querySelector('input[name="date"]');
               const extra = dateField && dateField.value ? "?date=" + encodeURIComponent(dateField.value) : "";
               // Build clickable links for each search result, including the course name and city. The links will take the user to the specific facility page for the selected course, and if a date is selected, it will be included in the URL as a query parameter.
               // Names and cities are set with textContent (never innerHTML) so any HTML in a course name shows as plain text instead of running as code.
@@ -613,3 +602,403 @@ document.addEventListener("DOMContentLoaded", () => {
     show();  // Otherwise, update the countdown display to show the new remaining time, keeping users informed about how much longer they must wait before they can try again.
   }, 1000);
 });
+
+/* =====================================================================
+ * Custom dropdown menus and calendars
+ * Used by the home page search bar and the course page filters, replacing the
+ * browser's plain <select> lists and date popups (which can't be styled).
+ * Styles: the .hs-* and .cp-* rules in site.css.
+ * ===================================================================== */
+
+const customPickers = []; // every picker on the page, so opening one closes the others
+
+const PICKER_ICONS = {
+  chevron: '<path d="m6 9 6 6 6-6"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  previous: '<path d="M15 18l-6-6 6-6"/>',
+  next: '<path d="M9 18l6-6-6-6"/>',
+};
+const pickerIcon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">${PICKER_ICONS[name]}</svg>`;
+
+/** Open/close wiring shared by every picker: a trigger button that shows and hides a popup inside root. */
+function createPopupPicker({ root, trigger, popup, onOpen, onToggle }) {
+  const picker = {
+    isOpen: () => !popup.hidden,
+    open() {
+      customPickers.forEach((other) => { if (other !== picker) other.close(); });
+      popup.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      onToggle?.(true);
+      onOpen?.();
+    },
+    close(restoreFocus = false) {
+      if (popup.hidden) return;
+      popup.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      onToggle?.(false);
+      if (restoreFocus) trigger.focus();
+    },
+  };
+  trigger.addEventListener("click", () => (picker.isOpen() ? picker.close() : picker.open()));
+  // Close when the visitor clicks somewhere else on the page. A click on the field's own <label> doesn't
+  // count: the label passes the click on to the trigger button, which does the toggling itself.
+  document.addEventListener("click", (event) => {
+    if (root.contains(event.target)) return;
+    if (trigger.id && event.target.closest?.(`label[for="${CSS.escape(trigger.id)}"]`)) return;
+    picker.close();
+  });
+  // ...or tabs out of the picker with the keyboard. (Mouse clicks are handled above, because
+  // Safari doesn't focus buttons on click and would otherwise close and reopen the popup.)
+  root.addEventListener("focusout", (event) => {
+    if (event.relatedTarget && !root.contains(event.relatedTarget)) picker.close();
+  });
+  customPickers.push(picker);
+  return picker;
+}
+
+/**
+ * A single-choice menu. menu holds [role="option"] items, each with data-value and data-label.
+ * onChoose(value) is called when the visitor picks one.
+ */
+function setUpListbox({ root, trigger, menu, display, onChoose, onToggle }) {
+  const options = [...menu.querySelectorAll('[role="option"]')];
+  let active = 0;
+
+  const focusOption = (index) => {
+    active = (index + options.length) % options.length; // wrap around at either end
+    options[active].focus();
+  };
+  const picker = createPopupPicker({
+    root, trigger, popup: menu, onToggle,
+    onOpen: () => focusOption(Math.max(0, options.findIndex((option) => option.getAttribute("aria-selected") === "true"))),
+  });
+  const choose = (option) => {
+    options.forEach((item) => item.setAttribute("aria-selected", String(item === option)));
+    display.textContent = option.dataset.label;
+    onChoose(option.dataset.value);
+    picker.close(true);
+  };
+
+  options.forEach((option) => option.addEventListener("click", () => choose(option)));
+  trigger.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      event.stopPropagation(); // don't let the hero carousel treat the arrow key as "next slide"
+      picker.open();
+    }
+  });
+  menu.addEventListener("keydown", (event) => {
+    event.stopPropagation(); // keys inside the menu belong to the menu, not the carousel
+    const keys = {
+      ArrowDown: () => focusOption(active + 1),
+      ArrowUp: () => focusOption(active - 1),
+      Home: () => focusOption(0),
+      End: () => focusOption(options.length - 1),
+      Enter: () => choose(options[active]),
+      " ": () => {}, // chosen on keyup below; here we only stop the page from scrolling
+      Escape: () => picker.close(true),
+    };
+    if (event.key === "Tab") return picker.close();
+    if (keys[event.key]) {
+      event.preventDefault();
+      keys[event.key]();
+    }
+  });
+  // Space picks on keyup: if it picked on keydown, focus would jump back to the button and the
+  // same key's keyup would "click" the button and reopen the menu.
+  menu.addEventListener("keyup", (event) => {
+    if (event.key !== " ") return;
+    event.preventDefault();
+    event.stopPropagation();
+    choose(options[active]);
+  });
+}
+
+/**
+ * A month calendar in popup. Days before minKey (default: today) can't be picked.
+ * initialKey: the starting date as "YYYY-MM-DD", or "" for none.
+ * emptyText: what the button shows when no date is chosen. Leave it null to always have a date (today by default).
+ * onChoose(key) gets "YYYY-MM-DD", or "" when the visitor clears the date.
+ */
+function setUpCalendar({ root, trigger, popup, display, initialKey = "", minKey = "", emptyText = null, onChoose, onToggle }) {
+  const grid = popup.querySelector("[data-cal-grid]");
+  const monthLabel = popup.querySelector("[data-cal-month]");
+  const prevButton = popup.querySelector("[data-cal-prev]");
+  const nextButton = popup.querySelector("[data-cal-next]");
+
+  // Dates are built from year/month/day in the visitor's own timezone, so "today" is their today.
+  const pad = (n) => String(n).padStart(2, "0");
+  const isKey = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value || "");
+  const toKey = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const fromKey = (key) => { const [y, m, d] = key.split("-").map(Number); return new Date(y, m - 1, d); };
+  const sameDay = (a, b) => Boolean(a && b) && toKey(a) === toKey(b);
+  const monthStart = (date) => new Date(date.getFullYear(), date.getMonth(), 1);
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const minDate = isKey(minKey) && fromKey(minKey) > today ? fromKey(minKey) : today;
+  let selected = isKey(initialKey) ? fromKey(initialKey) : null;
+  if (!selected && emptyText === null) selected = new Date(today);
+  const firstFocus = () => (selected && selected >= minDate ? new Date(selected) : new Date(minDate));
+  let focusDate = firstFocus(); // the day that gets keyboard focus
+  let view = monthStart(focusDate); // the month on screen
+
+  const showSelected = () => {
+    onChoose(selected ? toKey(selected) : "");
+    if (!selected) {
+      display.textContent = emptyText;
+      return;
+    }
+    const monthDay = selected.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    display.textContent = sameDay(selected, today)
+      ? `Today, ${monthDay}`
+      : selected.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  };
+
+  const render = () => {
+    monthLabel.textContent = view.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    prevButton.disabled = view <= monthStart(minDate); // no going back before the first pickable month
+    const cells = [];
+    for (let i = 0; i < view.getDay(); i++) cells.push(document.createElement("span")); // blanks before the 1st
+    const daysInMonth = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
+    for (let day = 1; day <= daysInMonth; day++) {
+      const date = new Date(view.getFullYear(), view.getMonth(), day);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "hs-day";
+      button.textContent = day;
+      button.dataset.date = toKey(date);
+      button.setAttribute("aria-label", date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" }));
+      button.disabled = date < minDate; // past days can't be picked
+      button.tabIndex = sameDay(date, focusDate) ? 0 : -1; // only one day is in the Tab order; arrow keys move between days
+      if (sameDay(date, today)) button.classList.add("is-today");
+      if (sameDay(date, selected)) {
+        button.classList.add("is-selected");
+        button.setAttribute("aria-pressed", "true");
+      }
+      cells.push(button);
+    }
+    grid.replaceChildren(...cells);
+  };
+  const focusDay = () => grid.querySelector(`[data-date="${toKey(focusDate)}"]`)?.focus();
+
+  /** Move keyboard focus by a number of days, flipping the month if needed. */
+  const moveFocus = (days) => {
+    const next = new Date(focusDate);
+    next.setDate(next.getDate() + days);
+    if (next < minDate) return;
+    focusDate = next;
+    view = monthStart(next);
+    render();
+    focusDay();
+  };
+  /** Show the previous/next month, keeping the same day number where possible. */
+  const changeMonth = (delta, moveKeyboardFocus = false) => {
+    const target = new Date(view.getFullYear(), view.getMonth() + delta, 1);
+    if (target < monthStart(minDate)) return;
+    view = target;
+    const lastDay = new Date(view.getFullYear(), view.getMonth() + 1, 0).getDate();
+    focusDate = new Date(view.getFullYear(), view.getMonth(), Math.min(focusDate.getDate(), lastDay));
+    if (focusDate < minDate) focusDate = new Date(minDate);
+    render();
+    if (moveKeyboardFocus) focusDay();
+  };
+
+  const picker = createPopupPicker({
+    root, trigger, popup, onToggle,
+    onOpen: () => {
+      focusDate = firstFocus();
+      view = monthStart(focusDate);
+      render();
+      focusDay();
+    },
+  });
+  const choose = (date) => {
+    selected = date;
+    showSelected();
+    picker.close(true);
+  };
+
+  prevButton.addEventListener("click", () => changeMonth(-1));
+  nextButton.addEventListener("click", () => changeMonth(1));
+  popup.querySelector("[data-cal-today]")?.addEventListener("click", () => choose(new Date(minDate)));
+  popup.querySelector("[data-cal-clear]")?.addEventListener("click", () => choose(null));
+  grid.addEventListener("click", (event) => {
+    const day = event.target.closest(".hs-day");
+    if (day && !day.disabled) choose(fromKey(day.dataset.date));
+  });
+  popup.addEventListener("keydown", (event) => {
+    event.stopPropagation(); // keys inside the calendar belong to the calendar, not the carousel
+    if (event.key === "Escape") {
+      event.preventDefault();
+      picker.close(true);
+      return;
+    }
+    if (!event.target.classList.contains("hs-day")) return;
+    const keys = {
+      ArrowLeft: () => moveFocus(-1),
+      ArrowRight: () => moveFocus(1),
+      ArrowUp: () => moveFocus(-7),
+      ArrowDown: () => moveFocus(7),
+      Home: () => moveFocus(-focusDate.getDay()),   // start of the week
+      End: () => moveFocus(6 - focusDate.getDay()), // end of the week
+      PageUp: () => changeMonth(-1, true),
+      PageDown: () => changeMonth(1, true),
+    };
+    if (keys[event.key]) {
+      event.preventDefault();
+      keys[event.key]();
+    }
+  });
+
+  showSelected(); // fill in the starting date on page load
+}
+
+/* ---------- Home page search bar ---------- */
+
+/** The Players menu and Date calendar in the hero search bar. Their markup is in home.html. */
+function setUpHeroSearchPickers() {
+  const form = document.querySelector(".hero-search");
+  if (!form) return;
+  // While a popup is open, lift the search bar above the carousel arrows so they don't cover it.
+  const onToggle = () => form.classList.toggle("has-open-popup", customPickers.some((picker) => picker.isOpen()));
+
+  const players = form.querySelector("[data-players-picker]");
+  if (players) {
+    const hiddenInput = players.querySelector("[data-players-value]");
+    setUpListbox({
+      root: players,
+      trigger: players.querySelector(".hs-trigger"),
+      menu: players.querySelector('[role="listbox"]'),
+      display: players.querySelector("[data-players-display]"),
+      onToggle,
+      onChoose: (value) => { hiddenInput.value = value; },
+    });
+  }
+
+  const date = form.querySelector("[data-date-picker]");
+  if (date) {
+    const hiddenInput = date.querySelector("[data-date-value]");
+    setUpCalendar({
+      root: date,
+      trigger: date.querySelector(".hs-trigger"),
+      popup: date.querySelector(".hs-calendar"),
+      display: date.querySelector("[data-date-display]"),
+      initialKey: hiddenInput.value,
+      onToggle,
+      onChoose: (key) => { hiddenInput.value = key; },
+    });
+  }
+}
+
+/* ---------- Course page filters ---------- */
+
+/** Make the trigger button for a course-page field and point the field's <label> at it. */
+function buildCoursePickerShell(field, popupId, popupRole, iconName) {
+  const baseId = field.id || `picker-${customPickers.length}`;
+  const root = document.createElement("div");
+  root.className = "cp-field";
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "hs-trigger cp-trigger";
+  trigger.id = `${baseId}-picker`;
+  trigger.setAttribute("aria-haspopup", popupRole);
+  trigger.setAttribute("aria-expanded", "false");
+  trigger.setAttribute("aria-controls", popupId);
+  const display = document.createElement("span");
+  display.id = `${baseId}-value`;
+  trigger.append(display);
+  trigger.insertAdjacentHTML("beforeend", pickerIcon(iconName));
+  root.append(trigger);
+
+  // The real field stays in the form (hidden) so Django still receives its value.
+  field.after(root);
+  field.hidden = true;
+
+  // Clicking the field's label now opens the custom picker, and screen readers read "Label, value".
+  const label = field.id ? document.querySelector(`label[for="${CSS.escape(field.id)}"]`) : null;
+  if (label) {
+    if (!label.id) label.id = `${baseId}-label`;
+    label.htmlFor = trigger.id;
+    trigger.setAttribute("aria-labelledby", `${label.id} ${display.id}`);
+  }
+  return { root, trigger, display, label };
+}
+
+/** Replace a <select> with the custom menu. */
+function enhanceSelect(select) {
+  const menuId = `${select.id || `picker-${customPickers.length}`}-menu`;
+  const { root, trigger, display, label } = buildCoursePickerShell(select, menuId, "listbox", "chevron");
+  const menu = document.createElement("ul");
+  menu.className = "hs-popup hs-menu";
+  menu.id = menuId;
+  menu.setAttribute("role", "listbox");
+  menu.tabIndex = -1;
+  menu.hidden = true;
+  if (label) menu.setAttribute("aria-labelledby", label.id);
+  [...select.options].forEach((option) => {
+    const item = document.createElement("li");
+    item.setAttribute("role", "option");
+    item.tabIndex = -1;
+    item.dataset.value = option.value;
+    item.dataset.label = option.text;
+    item.setAttribute("aria-selected", String(option.selected));
+    item.textContent = option.text; // textContent, never innerHTML
+    menu.append(item);
+  });
+  root.append(menu);
+  display.textContent = select.options[select.selectedIndex]?.text || "";
+  setUpListbox({
+    root, trigger, menu, display,
+    onChoose: (value) => {
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+  });
+}
+
+/** Replace an <input type="date"> with the custom calendar. The date stays optional ("Any date"). */
+function enhanceDateInput(input) {
+  const popupId = `${input.id || `picker-${customPickers.length}`}-calendar`;
+  const { root, trigger, display } = buildCoursePickerShell(input, popupId, "dialog", "calendar");
+  const popup = document.createElement("div");
+  popup.className = "hs-popup hs-calendar";
+  popup.id = popupId;
+  popup.setAttribute("role", "dialog");
+  popup.setAttribute("aria-label", "Choose a date");
+  popup.tabIndex = -1;
+  popup.hidden = true;
+  const weekdays = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((day) => `<span>${day}</span>`).join("");
+  popup.innerHTML = `
+    <div class="hs-cal-head">
+      <button class="hs-cal-nav" type="button" data-cal-prev aria-label="Previous month">${pickerIcon("previous")}</button>
+      <strong data-cal-month aria-live="polite"></strong>
+      <button class="hs-cal-nav" type="button" data-cal-next aria-label="Next month">${pickerIcon("next")}</button>
+    </div>
+    <div class="hs-cal-weekdays" aria-hidden="true">${weekdays}</div>
+    <div class="hs-cal-grid" data-cal-grid></div>
+    <div class="hs-cal-foot">
+      <button class="hs-cal-clear" type="button" data-cal-clear>Any date</button>
+      <button class="hs-cal-today" type="button" data-cal-today>Today</button>
+    </div>`;
+  root.append(popup);
+  setUpCalendar({
+    root, trigger, popup, display,
+    initialKey: input.value,
+    minKey: input.min,
+    emptyText: "Any date",
+    onChoose: (key) => {
+      if (input.value === key) return;
+      input.value = key;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+  });
+}
+
+/** Swap every dropdown and date field on the course page for the custom versions. */
+function setUpCoursePagePickers() {
+  const page = document.querySelector(".courses-page");
+  if (!page) return;
+  page.querySelectorAll('input[type="date"]').forEach(enhanceDateInput);
+  page.querySelectorAll("select").forEach(enhanceSelect);
+}

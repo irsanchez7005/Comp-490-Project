@@ -25,8 +25,40 @@
     <!-- Search form for finding golf courses by location, date, and number of players -->
     <form class="hero-search" action="{% url 'courses' %}" method="get">
       <label class="search-wrap"><span>Location / ZIP / Course</span><input name="q" autocomplete="off" data-autocomplete aria-label="Location, ZIP, or course" placeholder="Enter city, ZIP, or course"></label>
-      <label><span>Date</span><input type="date" name="date" aria-label="Date"></label>
-      <label><span>Players</span><select name="golfers" aria-label="Players"><option>1 Player</option><option>2 Players</option><option>3 Players</option><option>4 Players</option></select></label>
+      <!-- Date: a button that opens our own calendar popup. The chosen date goes into the hidden input. site.js builds the calendar days. -->
+      <div class="hs-field" data-date-picker>
+        <span class="hs-label" id="hs-date-label">Date</span>
+        <button class="hs-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="hs-calendar" aria-labelledby="hs-date-label hs-date-value">
+          <span id="hs-date-value" data-date-display>Today</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+        </button>
+        <input type="hidden" name="date" data-date-value>
+        <div class="hs-popup hs-calendar" id="hs-calendar" role="dialog" aria-label="Choose a date" tabindex="-1" hidden>
+          <div class="hs-cal-head">
+            <button class="hs-cal-nav" type="button" data-cal-prev aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 18l-6-6 6-6"/></svg></button>
+            <strong data-cal-month aria-live="polite"></strong>
+            <button class="hs-cal-nav" type="button" data-cal-next aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 18l6-6-6-6"/></svg></button>
+          </div>
+          <div class="hs-cal-weekdays" aria-hidden="true"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div>
+          <div class="hs-cal-grid" data-cal-grid></div>
+          <div class="hs-cal-foot"><button class="hs-cal-today" type="button" data-cal-today>Today</button></div>
+        </div>
+      </div>
+      <!-- Players: a button that opens our own option list. The chosen number goes into the hidden input. -->
+      <div class="hs-field" data-players-picker>
+        <span class="hs-label" id="hs-players-label">Players</span>
+        <button class="hs-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="hs-players" aria-labelledby="hs-players-label hs-players-value">
+          <span id="hs-players-value" data-players-display>1 Player</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <input type="hidden" name="golfers" value="1" data-players-value>
+        <ul class="hs-popup hs-menu" id="hs-players" role="listbox" aria-labelledby="hs-players-label" tabindex="-1" hidden>
+          <li role="option" tabindex="-1" aria-selected="true" data-value="1" data-label="1 Player"><span class="hs-menu-count">1</span>1 Player<small>Solo round</small></li>
+          <li role="option" tabindex="-1" aria-selected="false" data-value="2" data-label="2 Players"><span class="hs-menu-count">2</span>2 Players</li>
+          <li role="option" tabindex="-1" aria-selected="false" data-value="3" data-label="3 Players"><span class="hs-menu-count">3</span>3 Players</li>
+          <li role="option" tabindex="-1" aria-selected="false" data-value="4" data-label="4 Players"><span class="hs-menu-count">4</span>4 Players<small>Full group</small></li>
+        </ul>
+      </div>
       <button class="btn hero-search-button" type="submit">Search</button>
     </form>
     <!-- Carousel controls: previous arrow, slide dots and next arrow grouped in one bar, so they never cover the headline -->

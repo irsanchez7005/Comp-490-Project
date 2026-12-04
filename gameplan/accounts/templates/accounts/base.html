@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"> <!-- Preconnect to the Google Fonts server -->
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/site.css' %}?v=16"> <!-- This is the main stylesheet for the site. The version number is used for cache busting. -->
-  <link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+  <link rel="stylesheet" href="{% static 'css/site.css' %}?v=21"> <!-- This is the main stylesheet for the site. The version number is used for cache busting. -->
+  <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=12">
   <link rel="stylesheet" href="{% static 'css/notifications.css' %}?v=3">
   {% block extra_head %}{% endblock %}
 </head>
@@ -55,7 +55,10 @@
         {% include "notifications/_dropdown.html" %}
         <details class="account-menu" data-account-menu> <!-- details is a HTML element that allows you to create a collapsible section of content. In this case, it's used to create the user account menu. -->
           <summary class="profile-chip"> <!-- summary is an HTML element that provides a brief description of the content of the details element. -->
-            <span class="profile-avatar">{{ user.first_name|default:user.username|slice:':1'|upper }}</span>
+            <!-- Shows the profile photo when there is one, otherwise the first letter. The profile page's photo script
+                 updates this right after a new photo is saved (data-nav-avatar). user.profile is safe here: a user
+                 without a profile row just gets the letter. -->
+            <span class="profile-avatar" data-nav-avatar data-initial="{{ user.first_name|default:user.username|slice:':1'|upper }}">{% if user.profile.avatar %}<img src="{{ user.profile.avatar.url }}" alt="">{% else %}{{ user.first_name|default:user.username|slice:':1'|upper }}{% endif %}</span>
             <span>{{ user.first_name|default:user.username }}</span>
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></svg> <!-- This is the dropdown icon. It indicates that the user can click on the profile chip to expand the account menu. -->
           </summary>
@@ -97,7 +100,7 @@
     <div><strong>GamePlan</strong><a href="#" data-template-placeholder="true">About Us</a><a href="#" data-template-placeholder="true">Support</a><a href="#" data-template-placeholder="true">Privacy</a></div>
     <p class="footer-meta">&copy; 2026 GamePlan &middot; COMP 490 Project</p>
   </footer>
-  <script src="{% static 'js/site.js' %}?v=12"></script>
+  <script src="{% static 'js/site.js' %}?v=15"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

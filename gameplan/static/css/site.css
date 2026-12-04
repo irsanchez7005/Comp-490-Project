@@ -83,7 +83,8 @@ img { display: block; max-width: 100%; }
 .account-menu > summary { list-style: none; cursor: pointer; }
 .account-menu > summary::-webkit-details-marker { display: none; }
 .profile-chip { display: flex; align-items: center; gap: 8px; padding: 6px 10px 6px 6px; border: 1px solid var(--border); border-radius: 24px; background: #eef6ef; font-weight: 700; }
-.profile-avatar { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; background: var(--green); color: white; }
+.profile-avatar { width: 30px; height: 30px; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--green); color: white; }
+.profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .profile-chip svg { width: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
 .account-menu > nav { position: absolute; top: calc(100% + 11px); right: 0; width: 210px; padding: 8px; display: flex; flex-direction: column; background: white; border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow-lg); }
 .account-menu > nav a, .account-menu > nav button { width: 100%; padding: 10px 12px; display: block; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -114,10 +115,79 @@ img { display: block; max-width: 100%; }
 .hero-copy h1 em { color: var(--green-bright); font-style: normal; }
 .hero-copy p { margin: 0; font-size: 20px; }
 .hero-search { position: absolute; z-index: 3; left: 45px; bottom: 28px; width: calc(100% - 90px); padding: 9px 9px 9px 16px; display: grid; grid-template-columns: 2.1fr 1fr 1fr 160px; color: var(--text); background: white; border-radius: 20px; box-shadow: 0 18px 50px rgba(0, 0, 0, .2); }
-.hero-search label { min-width: 0; padding: 7px 14px; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
-.hero-search label > span { color: #69766e; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.hero-search label, .hero-search .hs-field { min-width: 0; padding: 7px 14px; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+.hero-search label > span, .hero-search .hs-label { color: #69766e; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .hero-search input, .hero-search select { width: 100%; min-width: 0; padding: 7px 0 1px; border: 0; outline: 0; color: var(--text); background: white; font-weight: 600; }
 .hero-search-button { border-radius: 14px; }
+
+/* ---- Home search: custom Date calendar and Players menu (built in site.js) ---- */
+.hero-search.has-open-popup { z-index: 6; } /* lift the bar above the carousel controls while a popup is open */
+.hero-search .hs-field { position: relative; }
+.hero-search .hs-field:has(.hs-trigger[aria-expanded="true"]) .hs-label { color: var(--green); }
+.hs-trigger { width: 100%; min-width: 0; padding: 7px 0 1px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 0; color: var(--text); background: none; font-weight: 600; text-align: left; cursor: pointer; }
+.hs-trigger > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hs-trigger svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--green); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s ease; }
+.hs-trigger[aria-haspopup="listbox"][aria-expanded="true"] svg { transform: rotate(180deg); }
+.hs-trigger:focus-visible { border-radius: 6px; outline: 2px solid var(--green); outline-offset: 4px; }
+
+/* Shared popup panel. It opens upward because the hero banner hides anything below the search bar. */
+.hs-popup { position: absolute; z-index: 10; bottom: calc(100% + 12px); left: 0; padding: 14px; color: var(--text); background: var(--white); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-lg); text-align: left; animation: hs-pop .16s ease-out; }
+.hs-popup[hidden] { display: none; }
+.hs-popup:focus { outline: none; }
+@keyframes hs-pop { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .hs-popup { animation: none; } }
+
+/* Players menu */
+.hs-menu { width: max(100%, 230px); margin: 0; padding: 6px; list-style: none; }
+.hs-menu [role="option"] { padding: 9px 10px; display: flex; align-items: center; gap: 10px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.hs-menu [role="option"] small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 500; }
+.hs-menu-count { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--green); background: var(--mint); font-size: 13px; font-weight: 800; transition: background .15s ease, color .15s ease; }
+.hs-menu [role="option"]:hover, .hs-menu [role="option"]:focus { background: var(--mint); outline: none; }
+.hs-menu [role="option"]:focus-visible { box-shadow: inset 0 0 0 2px var(--green); }
+.hs-menu [aria-selected="true"] { color: var(--green); }
+.hs-menu [aria-selected="true"] .hs-menu-count { color: white; background: var(--green); }
+
+/* Calendar */
+.hs-calendar { width: 304px; }
+.hs-cal-head { margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+.hs-cal-head strong { color: var(--dark); font-size: 15px; font-weight: 800; }
+.hs-cal-nav { width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 50%; color: var(--green); background: white; cursor: pointer; transition: background .15s ease; }
+.hs-cal-nav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.hs-cal-nav:hover:not(:disabled) { background: var(--mint); }
+.hs-cal-nav:disabled { opacity: .35; cursor: default; }
+.hs-cal-weekdays, .hs-cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.hs-cal-weekdays span { padding: 4px 0 6px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.hs-day { aspect-ratio: 1; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; color: var(--text); background: none; font-size: 14px; font-weight: 600; cursor: pointer; transition: background .12s ease, color .12s ease; }
+.hs-day:hover:not(:disabled) { color: var(--green); background: var(--mint); }
+.hs-day.is-today { color: var(--green); box-shadow: inset 0 0 0 1.5px var(--green); }
+.hs-day.is-selected, .hs-day.is-selected:hover:not(:disabled) { color: white; background: var(--green); box-shadow: none; }
+.hs-day:disabled { color: #b9c4bd; cursor: default; }
+.hs-day:focus-visible, .hs-cal-nav:focus-visible, .hs-cal-today:focus-visible { outline: 2px solid var(--green-bright); outline-offset: 2px; }
+.hs-cal-foot { margin-top: 10px; padding-top: 10px; display: flex; justify-content: flex-end; border-top: 1px solid var(--border); }
+.hs-cal-today { padding: 7px 14px; border: 0; border-radius: 99px; color: var(--green); background: var(--mint); font-size: 13px; font-weight: 800; cursor: pointer; transition: background .15s ease; }
+.hs-cal-today:hover { background: #dcefdc; }
+.hs-cal-clear { margin-right: auto; padding: 7px 2px; border: 0; color: var(--muted); background: none; font-size: 13px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.hs-cal-clear:hover { color: var(--green); }
+
+/* ---- Course page: the same custom menus and calendar, boxed to match the other filter fields ---- */
+.cp-field { position: relative; min-width: 0; }
+.cp-trigger { min-height: 42px; padding: 9px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--white); font-size: 13px; transition: border-color .15s ease, box-shadow .15s ease; }
+.cp-trigger:hover { border-color: #b8cdbd; }
+.cp-trigger[aria-expanded="true"] { border-color: var(--green); box-shadow: 0 0 0 3px rgba(7, 93, 57, .12); }
+.cp-trigger:focus-visible { border-radius: 8px; }
+.cp-trigger svg { width: 16px; height: 16px; }
+/* Here there's room below, so popups drop down instead of opening upward. */
+.cp-field .hs-popup { top: calc(100% + 6px); bottom: auto; z-index: 30; border-radius: 14px; animation-name: hs-drop; }
+@keyframes hs-drop { from { opacity: 0; transform: translateY(-6px); } }
+.cp-field .hs-menu { width: max(100%, 190px); padding: 5px; }
+.cp-field .hs-menu [role="option"] { padding: 9px 10px; border-radius: 9px; font-size: 13px; font-weight: 600; }
+.cp-field .hs-menu [aria-selected="true"] { font-weight: 800; }
+.cp-field .hs-menu [aria-selected="true"]::after { content: "\2713"; margin-left: auto; padding-left: 10px; } /* check mark */
+.cp-field .hs-calendar { width: min(300px, calc(100vw - 32px)); }
+.filter-section > .cp-field + label { margin-top: 16px; } /* keep the gap above the next label in the same section */
+/* A fixed width, not a stretchy one: the toolbar sizes itself to its content, so a growing box would push Apply Sort onto a new line. */
+.courses-sort .cp-field { flex: none; width: 180px; }
+.courses-sort .cp-field .hs-popup { right: 0; left: auto; } /* the sort box sits at the right edge, so its menu lines up on the right */
 /* One pill holding ‹ dots ›, centered above the search bar so it stays clear of the headline. */
 .homepage-hero-controls { position: absolute; z-index: 4; left: 50%; bottom: 112px; padding: 4px; display: flex; align-items: center; gap: 4px; transform: translateX(-50%); border: 1px solid rgba(255, 255, 255, .22); border-radius: 99px; background: rgba(3, 37, 24, .45); backdrop-filter: blur(8px); }
 .homepage-hero-arrow { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; color: white; background: transparent; cursor: pointer; transition: background .2s ease, color .2s ease; }
@@ -275,8 +345,10 @@ mark {background: green; color: white; }
   .hero-copy h1 { margin: 13px 0; font-size: clamp(42px, 13vw, 58px); }
   .hero-copy p { max-width: 270px; font-size: 16px; }
   .hero-search { left: 20px; bottom: 20px; width: calc(100% - 40px); padding: 7px; grid-template-columns: 1fr; border-radius: 16px; }
-  .hero-search label { padding: 8px 11px; border-right: 0; border-bottom: 1px solid var(--border); }
-  .hero-search label > span { font-size: 9px; }
+  .hero-search label, .hero-search .hs-field { padding: 8px 11px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .hero-search label > span, .hero-search .hs-label { font-size: 9px; }
+  .hs-popup { right: 0; width: auto; } /* stacked fields: popups span the full width of the bar */
+  .hs-trigger { padding-top: 5px; }
   .hero-search input, .hero-search select { padding-top: 5px; }
   .hero-search-button { min-height: 48px; margin-top: 4px; }
   .homepage-hero-controls { bottom: 290px; }
@@ -475,6 +547,7 @@ mark {background: green; color: white; }
   .courses-toolbar { align-items: flex-start; }
   .courses-sort { width: 100%; }
   .courses-sort select { flex: 1; }
+  .courses-sort .cp-field { flex: 1 1 auto; width: auto; } /* phones: the sort row is full width, so the box fills the space */
 }
 
 .no-times { grid-column: 1 / -1; padding: 28px 0; color: var(--muted); text-align: center; }

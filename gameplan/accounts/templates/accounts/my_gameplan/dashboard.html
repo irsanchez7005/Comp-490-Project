@@ -3,7 +3,8 @@
 {% block content %}
 <div class="my-gameplan">
   <aside class="account-sidebar panel" aria-label="My account">
-    <div class="account-initial" aria-hidden="true">{{ user.username|slice:':1'|upper }}</div>
+    {# Profile photo when there is one (same source as the header avatar), otherwise the first letter. #}
+    <div class="account-initial" aria-hidden="true">{% if user.profile.avatar %}<img src="{{ user.profile.avatar.url }}" alt="">{% else %}{{ user.username|slice:':1'|upper }}{% endif %}</div>
     <strong>{{ user.username }}</strong>
     <small>{{ user.email|default:"No email provided" }}</small>
     <nav aria-label="Dashboard navigation">

@@ -1,67 +1,227 @@
 {% extends "accounts/base.html" %}
+{% load static %}
 {% block title %}My Profile &middot; GamePlan{% endblock %}
 {% block content %}
 <div class="profile-page">
-  <section class="profile-hero">
+  <!-- Photos are changed in the Edit profile popup (below). These copies are display-only; profile_photos.js
+       updates them (data-photo-img) as soon as a new photo is saved in the popup. -->
+  <section class="profile-hero" data-profile-photos>
     <div class="profile-cover-photo">
-      {% if profile.cover_image %}
-        <img src="{{ profile.cover_image.url }}" alt="Your cover photo">
-      {% endif %}
+      <img{% if profile.cover_image %} src="{{ profile.cover_image.url }}"{% endif %} alt="Your cover photo"
+           data-photo-img="cover_image"{% if not profile.cover_image %} hidden{% endif %}>
     </div>
     <div class="profile-identity">
-      {% if profile.avatar %}
-        <img class="profile-avatar-xl" src="{{ profile.avatar.url }}" alt="Your profile photo">
-      {% else %}
-        <div class="profile-avatar-xl">{{ user.username|slice:':1'|upper }}</div>
-      {% endif %}
+      <div class="profile-avatar-wrap">
+        <img class="profile-avatar-xl"{% if profile.avatar %} src="{{ profile.avatar.url }}"{% endif %} alt="Your profile photo"
+             data-photo-img="avatar"{% if not profile.avatar %} hidden{% endif %}>
+        {# The first-letter avatar for when there's no photo (the script finds it as .profile-avatar-wrap > div). #}
+        <div class="profile-avatar-xl"{% if profile.avatar %} hidden{% endif %}>{{ user.username|slice:':1'|upper }}</div>
+      </div>
       <div class="profile-info">
         <h1>{{ user.username }}</h1>
+        <!-- Quick facts under the name; each one only shows when it has been filled in. -->
+        {% if profile.city or profile.skill_level or profile.handicap is not None %}
+        <ul class="profile-meta" aria-label="Profile summary">
+          {% if profile.city %}
+          <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>{{ profile.city }}</li>
+          {% endif %}
+          {% if profile.skill_level %}
+          <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 21V4l11 4-11 4"/></svg>{{ profile.skill_level }}</li>
+          {% endif %}
+          {% if profile.handicap is not None %}
+          <li><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><path d="M9.5 10h.01M14.5 10h.01M12 14h.01"/></svg>Handicap {{ profile.handicap }}</li>
+          {% endif %}
+        </ul>
+        {% endif %}
       </div>
       <div class="profile-actions">
-        <a class="btn" href="{% url 'edit_profile' %}">Edit Profile</a>
+        <a class="btn" href="{% url 'edit_profile' %}" data-edit-open>
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"/></svg>
+          Edit Profile
+        </a>
       </div>
     </div>
   </section>
 
   <div class="profile-layout">
     <aside>
-      <section class="panel" id="about">
-        <h2>Intro</h2>
-        <p class="profile-bio">{{ profile.bio|default:'No bio added yet.'|linebreaksbr }}</p>
+      <section class="panel" id="about" aria-labelledby="about-title">
+        <h2 id="about-title">Intro</h2>
+        {% if profile.bio %}
+          <p class="profile-bio">{{ profile.bio|linebreaksbr }}</p>
+        {% else %}
+          <p class="profile-bio muted">No bio added yet. <a href="{% url 'edit_profile' %}" data-edit-open>Add one</a></p>
+        {% endif %}
+        <!-- Two-column list: label on the left, value on the right. Empty values say "Not shared". -->
         <dl class="profile-details">
-          <dt>City</dt><dd>{{ profile.city|default:'Not shared' }}</dd>
-          <dt>ZIP code</dt><dd>{{ profile.zip_code|default:'Not shared' }}</dd>
-          <dt>Skill level</dt><dd>{{ profile.skill_level|default:'Not shared' }}</dd>
-          <dt>Handicap</dt><dd>{{ profile.handicap|default_if_none:'Not shared' }}</dd>
+          <div><dt>City</dt><dd{% if not profile.city %} class="is-empty"{% endif %}>{{ profile.city|default:'Not shared' }}</dd></div>
+          <div><dt>ZIP code</dt><dd{% if not profile.zip_code %} class="is-empty"{% endif %}>{{ profile.zip_code|default:'Not shared' }}</dd></div>
+          <div><dt>Skill level</dt><dd{% if not profile.skill_level %} class="is-empty"{% endif %}>{{ profile.skill_level|default:'Not shared' }}</dd></div>
+          <div><dt>Handicap</dt><dd{% if profile.handicap is None %} class="is-empty"{% endif %}>{{ profile.handicap|default_if_none:'Not shared' }}</dd></div>
         </dl>
       </section>
 
-      <section class="panel" id="friends">
-        <h2>Friends</h2>
+      <!-- These sections aren't built yet; each shows a short empty message instead of a blank box. -->
+      <section class="panel profile-side-card" id="friends" aria-labelledby="friends-title">
+        <h2 id="friends-title">Friends</h2>
+        <p class="muted">No friends yet</p>
       </section>
 
-      <section class="panel" id="games">
-        <h2>Games</h2>
+      <section class="panel profile-side-card" id="games" aria-labelledby="games-title">
+        <h2 id="games-title">Games</h2>
+        <p class="muted">No games played yet</p>
       </section>
 
-      <section class="panel" id="saved">
-        <h2>Saved</h2>
+      <section class="panel profile-side-card" id="saved" aria-labelledby="saved-title">
+        <h2 id="saved-title">Saved</h2>
+        <p class="muted">Nothing saved yet</p>
       </section>
 
-      <section class="panel" id="reviews">
-        <h2>Reviews</h2>
+      <section class="panel profile-side-card" id="reviews" aria-labelledby="reviews-title">
+        <h2 id="reviews-title">Reviews</h2>
+        <p class="muted">No reviews yet</p>
       </section>
     </aside>
 
     <section class="panel profile-feed" id="posts" aria-labelledby="profile-posts-title">
       <div class="profile-composer">
         <h2 id="profile-posts-title">Posts</h2>
-        <button class="btn" type="button" disabled>Create Post</button>
+        <button class="btn" type="button" disabled title="Posting is coming soon">Create Post</button>
       </div>
       <div class="profile-empty-state">
-        <p class="muted">No posts yet</p>
+        <span class="profile-empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false"><path d="M5 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 4V5a1 1 0 0 1 1-1Z"/><path d="M8.5 9h7M8.5 12h4"/></svg>
+        </span>
+        <strong>No posts yet</strong>
+        <p class="muted">Posts you share with the GamePlan community will show up here.</p>
       </div>
     </section>
   </div>
 </div>
+
+<!-- Photo upload form. The script sends it with fetch; it holds the CSRF token and the file pickers.
+     The file inputs are visually hidden rather than display:none, because some browsers won't open
+     the file picker for a hidden input. -->
+<form class="sr-only" method="post" action="{% url 'profile_photo' %}" enctype="multipart/form-data" aria-hidden="true" data-photo-form>
+  {% csrf_token %}
+  <input type="file" name="avatar" accept="image/jpeg,image/png,image/gif,image/webp" tabindex="-1" data-photo-input="avatar">
+  <input type="file" name="cover_image" accept="image/jpeg,image/png,image/gif,image/webp" tabindex="-1" data-photo-input="cover_image">
+</form>
+
+<!-- Short status message ("Saving…", "Profile photo updated", or an error). It's a popover so it can show
+     above the Edit profile popup too; profile_photos.js falls back to the hidden attribute in older browsers. -->
+<p class="photo-toast" role="status" aria-live="polite" popover="manual" hidden data-photo-toast></p>
+
+<!-- ===== "Edit profile" popup (X-style): close + title at the top, photos, fields, Cancel / Save at the bottom.
+     Opened by the Edit Profile button. It is rendered already open (?edit=1, or after a save with errors),
+     and profile_edit.js turns it into a proper modal. Saving posts to edit_profile. ===== -->
+<dialog class="edit-dialog" aria-labelledby="edit-dialog-title" data-edit-dialog{% if open_edit %} open data-open-on-load{% endif %}>
+  <form class="edit-dialog-form" method="post" action="{% url 'edit_profile' %}" data-edit-form>
+    {% csrf_token %}
+    <header class="edit-dialog-head">
+      <a class="edit-dialog-close" href="{% url 'profile' %}" aria-label="Close" data-edit-close>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </a>
+      <h2 id="edit-dialog-title">Edit profile</h2>
+    </header>
+
+    <div class="edit-dialog-body">
+      <!-- Photos: click either one for Upload / Remove / Cancel (profile_photos.js). Photo changes save right away,
+           separately from the Save button below. -->
+      <div class="edit-dialog-photos">
+        <div class="edit-dialog-cover">
+          <img{% if profile.cover_image %} src="{{ profile.cover_image.url }}"{% endif %} alt=""
+               data-photo-img="cover_image"{% if not profile.cover_image %} hidden{% endif %}>
+          <button class="photo-edit" type="button" data-photo-target="cover_image" aria-label="Change cover photo">
+            <span class="photo-overlay" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            </span>
+          </button>
+        </div>
+        <div class="edit-dialog-avatar">
+          <span data-photo-initial{% if profile.avatar %} hidden{% endif %}>{{ user.username|slice:':1'|upper }}</span>
+          <img{% if profile.avatar %} src="{{ profile.avatar.url }}"{% endif %} alt=""
+               data-photo-img="avatar"{% if not profile.avatar %} hidden{% endif %}>
+          <button class="photo-edit" type="button" data-photo-target="avatar" aria-label="Change profile photo">
+            <span class="photo-overlay" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+            </span>
+          </button>
+        </div>
+      </div>
+
+      <div class="edit-dialog-fields">
+        {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+
+        <div class="profile-form-field{% if form.bio.errors %} has-error{% endif %}">
+          <label for="{{ form.bio.id_for_label }}">{{ form.bio.label }}</label>
+          {{ form.bio }}
+          <div class="field-foot">
+            <small class="muted" id="{{ form.bio.id_for_label }}_helptext">{{ form.bio.help_text }}</small>
+            <small class="char-count" data-char-count="{{ form.bio.id_for_label }}" aria-live="polite"></small>
+          </div>
+          {% if form.bio.errors %}<div class="field-errors">{{ form.bio.errors }}</div>{% endif %}
+        </div>
+
+        <fieldset class="edit-section">
+          <legend>Location</legend>
+          <div class="edit-grid">
+            {% include "accounts/_profile_field.html" with field=form.city %}
+            {% include "accounts/_profile_field.html" with field=form.zip_code %}
+          </div>
+        </fieldset>
+
+        <fieldset class="edit-section">
+          <legend>Golf</legend>
+          <div class="edit-grid">
+            {% include "accounts/_profile_field.html" with field=form.skill_level %}
+            {% include "accounts/_profile_field.html" with field=form.handicap %}
+          </div>
+          <datalist id="golf-skill-levels">
+            <option value="Beginner">
+            <option value="Intermediate">
+            <option value="Advanced">
+          </datalist>
+        </fieldset>
+      </div>
+    </div>
+
+    <footer class="edit-dialog-foot">
+      <button class="btn btn-outline" type="button" data-edit-close>Cancel</button>
+      <button class="btn" type="submit">Save</button>
+    </footer>
+  </form>
+</dialog>
+
+<!-- Photo menu (opens when a photo is clicked): Upload photo / Remove current photo / Cancel. -->
+<dialog class="photo-menu" aria-labelledby="photo-menu-title" data-photo-menu>
+  <h2 id="photo-menu-title" data-photo-menu-title>Change photo</h2>
+  <button class="photo-menu-upload" type="button" data-photo-menu-upload>Upload photo</button>
+  <button class="photo-menu-remove" type="button" data-photo-menu-remove>Remove current photo</button>
+  <button type="button" data-photo-menu-cancel>Cancel</button>
+</dialog>
+
+<!-- Profile photo cropper: drag to move, zoom with the slider (or mouse wheel / pinch). -->
+<dialog class="crop-dialog" aria-labelledby="crop-title" data-crop-dialog>
+  <header class="crop-head">
+    <button class="crop-head-button" type="button" data-crop-cancel>Cancel</button>
+    <h2 id="crop-title">Crop photo</h2>
+    <button class="crop-head-button is-primary" type="button" data-crop-apply>Apply</button>
+  </header>
+  <div class="crop-stage" tabindex="0" aria-label="Photo crop area. Drag or use arrow keys to move, plus and minus to zoom." data-crop-stage>
+    <img alt="" draggable="false" data-crop-image>
+    <span class="crop-grid" aria-hidden="true"></span>
+    <span class="crop-mask" aria-hidden="true"></span>
+  </div>
+  <label class="crop-zoom">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M8.5 11h5"/></svg>
+    <span class="sr-only">Zoom</span>
+    <input type="range" min="1" max="4" step="0.01" value="1" data-crop-zoom>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5M8.5 11h5M11 8.5v5"/></svg>
+  </label>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'js/profile_photos.js' %}?v=3"></script>
+<script src="{% static 'js/profile_edit.js' %}?v=4"></script>
 {% endblock %}
