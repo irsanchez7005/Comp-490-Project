@@ -546,13 +546,19 @@ document.addEventListener("DOMContentLoaded", () => {
             } else {
               // Check if a data is already selected in the date picker, and if so, include it in the search results links. This allows users to see available courses for a specific date if they have already chosen one.
               const dateField = input.form && input.form.querySelector('input[type="date"]');
-              const extra = dateField && dateField.value ? "?date=" + dateField.value : "";
-             // Build clickable links for each search result, including the course name and city. The links will take the user to the specific facility page for the selected course, and if a date is selected, it will be included in the URL as a query parameter.
-              panel.innerHTML = data.results.map(r =>
-                `<a href="/facilities/${r.id}/${extra}">
-                   <strong>${r.name}</strong><span>${r.city}</span>
-                 </a>`
-              ).join("");
+              const extra = dateField && dateField.value ? "?date=" + encodeURIComponent(dateField.value) : "";
+              // Build clickable links for each search result, including the course name and city. The links will take the user to the specific facility page for the selected course, and if a date is selected, it will be included in the URL as a query parameter.
+              // Names and cities are set with textContent (never innerHTML) so any HTML in a course name shows as plain text instead of running as code.
+              panel.replaceChildren(...data.results.map((r) => {
+                const link = document.createElement("a");
+                link.href = `/facilities/${encodeURIComponent(r.id)}/${extra}`;
+                const name = document.createElement("strong");
+                name.textContent = r.name;
+                const city = document.createElement("span");
+                city.textContent = r.city;
+                link.append(name, city);
+                return link;
+              }));
             }
             panel.hidden = false;
           })

@@ -63,14 +63,11 @@
             <a href="{% url 'my_gameplan' %}">My GamePlan</a>
             <a href="{% url 'profile' %}">My Profile</a>
             <a href="{% url 'my_bookings' %}">My Bookings</a>
-            <a href="{% url 'notifications:list' %}" data-notifications-toggle aria-controls="notification-dropdown" aria-expanded="false">Notifications</a>
             <a href="{% url 'settings' %}" >Settings</a>
             <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button type="submit">Log Out</button></form>
           </nav>
         </details>
       {% else %}
-        <a class="header-link" href="#" data-template-placeholder="true">Messages</a>
-        <a class="header-link" href="{% url 'notifications:list' %}">Notifications</a>
         <a class="login-link" href="{% url 'login' %}">Log In</a>
         <a class="btn small" href="{% url 'createAccount' %}">Sign Up</a>
       {% endif %}
@@ -100,7 +97,7 @@
     <div><strong>GamePlan</strong><a href="#" data-template-placeholder="true">About Us</a><a href="#" data-template-placeholder="true">Support</a><a href="#" data-template-placeholder="true">Privacy</a></div>
     <p class="footer-meta">&copy; 2026 GamePlan &middot; COMP 490 Project</p>
   </footer>
-  <script src="{% static 'js/site.js' %}?v=11"></script>
+  <script src="{% static 'js/site.js' %}?v=12"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

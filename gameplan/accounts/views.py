@@ -7,7 +7,6 @@ Description: Handles account pages: signup, email verification, email login,
         profile and edit profile, account settings, delete account, and password reset.
         Limits wrong verification code guesses to 3, then locks for 1 minute.
 """
-import math
 import secrets
 import time
 from datetime import timedelta
@@ -18,7 +17,7 @@ from django.contrib.auth import logout, update_session_auth_hash
 from facility.models import Facility
 from .forms import AccountRegisterForm
 from django.contrib.auth.decorators import login_required
-from .verification import send_email_code, send_password_reset_code
+from .verification import send_email_code, send_password_reset_code,seconds_until_can_send, codeLockSeconds, MAX_CODE_ATTEMPTS, CODE_LOCK_SECONDS
 from .models import User, VerificationCode, Profile
 from .forms import VerifyCodeForm, EmailLoginForm, ProfileForm,PasswordResetRequestForm, UserNameForm,EmailForm,ConfirmPasswordForm
 from django.views.decorators.http import require_POST
@@ -28,6 +27,7 @@ from django.db import transaction
 from notifications.services import (
     notify_email_verified, notify_password_updated, notify_account_updated,
 )
+from django.core.mail import send_mail
 
 def home(request):
     return render(request, 'accounts/home.html')
@@ -105,9 +105,10 @@ class EmailLoginView(LoginView):
     def form_invalid(self, form):
         user =getattr(form, 'unverified_user', None)
         if user:
-            send_email_code(user)
+            if not seconds_until_can_send(user, VerificationCode.Purpose.SIGNUP):  
+                send_email_code(user)
             self.request.session['pending_user_id'] = user.pk
-            messages.info(self.request, "Please verify your email. We've sent you a new code.")
+            messages.info(self.request, "Please verify your email. Check your inbox for your code.")
             return redirect('verifyEmail')
         return super().form_invalid(form)
 
@@ -117,8 +118,12 @@ def resendCode(request):
     if user_id is None:
         return redirect("createAccount")
     user = get_object_or_404(User, pk=user_id)
-    send_email_code(user)
-    messages.info(request, "A new code has been sent.")
+    wait = seconds_until_can_send(user, VerificationCode.Purpose.SIGNUP)
+    if wait:
+        messages.error(request, f"Please wait {wait} seconds before requesting another code.")
+    else:
+        send_email_code(user)
+        messages.info(request, "A new code has been sent.")
     return redirect("verifyEmail")
 
 @login_required
@@ -140,27 +145,6 @@ def editProfile(request):
     return render(request, "accounts/edit_profile.html", {"form": form})
 
 PASSWORD_VERIFY_SECONDS=300
-MAX_CODE_ATTEMPTS= 3
-CODE_LOCK_SECONDS = 60
-
-def codeLockSeconds(user, purpose):
-    """Return how many seconds are left before ``user`` can try a code again (0 = not locked).
-
-    Checks every code for this purpose, not just the newest one, so
-    requesting a new code with "Resend" doesn't skip the wait.
-    """
-    if user is None:
-        return 0
-    now = timezone.now()
-    locked = (
-        VerificationCode.objects
-        .filter(user=user, purpose=purpose, locked_until__gt=now)
-        .order_by("-locked_until")
-        .first()
-    )
-    if locked is None:
-        return 0
-    return math.ceil((locked.locked_until - now).total_seconds())
 
 @login_required
 def accountSettings(request):
@@ -174,24 +158,40 @@ def accountSettings(request):
         action = request.POST.get("action")
         if action == "username":
             previous_username = user.username
-            username_form = UserNameForm(request.POST, instance=user)
+            username_form = UserNameForm(request.POST, instance=User.objects.get(pk=user.pk))
             if username_form.is_valid():
                 with transaction.atomic():
-                    username_form.save()
-                    if user.username != previous_username:
+                    updated = username_form.save()
+                    changed = updated.username != previous_username
+                    if changed:
                         notify_account_updated(user)
+                if changed:
+                    send_mail(
+                        "Your GamePlan username has changed",
+                        f"Your username was changed to {updated.username}.\n"
+                        "If you didn't do this, contact support right away.",
+                        None, [updated.email], fail_silently=True,
+                    )
                 messages.success(request, "Username updated.")
                 return redirect("settings")
             open_dialog = "username-dialog"        
 
         elif action == "email":
             previous_email = user.email
-            email_form = EmailForm(request.POST, instance=user)
+            email_form = EmailForm(request.POST, instance=User.objects.get(pk=user.pk))
             if email_form.is_valid():
                 with transaction.atomic():
-                    email_form.save()
-                    if user.email != previous_email:
-                        notify_account_updated(user)
+                    updated = email_form.save()
+                    changed = updated.email != previous_email
+                    if changed:
+                        notify_account_updated(updated)
+                if changed:
+                    send_mail(
+                        "Your GamePlan email was changed", 
+                        f"The email on your account was changed to {updated.email}.\n"
+                        "If you didn't do this, contact support right away.",
+                        None, [previous_email], fail_silently=True,
+                    )
                 messages.success(request, "Email updated.")
                 return redirect("settings")
             open_dialog = "email-dialog"
@@ -297,7 +297,7 @@ def passwordResetRequest(request):
         if form.is_valid():
             email = form.cleaned_data['email'].strip().lower()
             user = User.objects.filter(email=email).first()
-            if user is not None:
+            if user is not None and not seconds_until_can_send(user, VerificationCode.Purpose.PASSWORD_RESET):
                 send_password_reset_code(user)
             request.session['reset_email']=email
             return redirect("password_reset_done")
@@ -312,8 +312,8 @@ def resendPasswordCode(request):
         messages.error(request,"Email is empty. Enter your email to get the code.")
         return redirect("password_reset")
     user = User.objects.filter(email=email).first()
-    messages.info(request, "A new code has been sent.")
-    if user:
+    messages.info(request, "If that account exists, a new code has been sent.")
+    if user and not seconds_until_can_send(user, VerificationCode.Purpose.PASSWORD_RESET):
         send_password_reset_code(user)
     return redirect("password_reset_done")
 

@@ -11,7 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 from pathlib import Path
-from decouple import config
+from decouple import config, Csv
 import mimetypes
 
 #add the file type
@@ -154,3 +154,12 @@ EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 DEFAULT_FROM_EMAIL = "GamePlan <onboarding@resend.dev>"
 
 AUTH_USER_MODEL = "accounts.User"
+
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+if not DEBUG:
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 3600
+    CSRF_TRUSTED_ORIGIN = config("CSRF_TRUSTED_ORIGINS", default="", cast=Csv())

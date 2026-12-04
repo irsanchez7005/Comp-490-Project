@@ -82,6 +82,7 @@ class VerificationCode(models.Model):
     class Purpose(models.TextChoices):
         SIGNUP = 'signup', 'Signup'
         PASSWORD_RESET = 'password_reset', 'Password_reset'
+        EMAIL_CHANGE = 'email_change', 'Email change'
 
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     channel = models.CharField(max_length=10, choices=Channel.choices) 

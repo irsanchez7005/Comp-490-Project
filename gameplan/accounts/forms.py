@@ -141,6 +141,7 @@ class UserNameForm(forms.ModelForm):
 class EmailForm(forms.ModelForm):
     """Email Change Form in Account Settings
     """
+    password = forms.CharField(widget=forms.PasswordInput, label="Current password")
     class Meta:
         model = User
         fields = ['email']
@@ -156,6 +157,12 @@ class EmailForm(forms.ModelForm):
         if User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("An account with this email already exists.")
         return email
+
+    def clean_password(self):
+        password = self.cleaned_data['password']
+        if not self.instance.check_password(password):
+            raise forms.ValidationError("Your password was entered incorrectly.")
+        return password
 
 class ConfirmPasswordForm(forms.Form):
     """Ask for the user's current password and check it.
