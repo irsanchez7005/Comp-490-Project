@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth import logout, update_session_auth_hash
-from facility.models import Facility
+from facility.models import Booking, Facility
 from .forms import AccountRegisterForm
 from django.contrib.auth.decorators import login_required
 from .verification import send_email_code, send_password_reset_code,seconds_until_can_send, codeLockSeconds, MAX_CODE_ATTEMPTS, CODE_LOCK_SECONDS
@@ -26,6 +26,7 @@ from django.views.decorators.http import require_POST
 from django.contrib.auth.views import LoginView
 from django.contrib.auth.forms import SetPasswordForm
 from django.db import transaction
+from django.db.models import Q
 from notifications.services import (
     notify_email_verified, notify_password_updated, notify_account_updated,
 )
@@ -127,6 +128,21 @@ def resendCode(request):
         send_email_code(user)
         messages.info(request, "A new code has been sent.")
     return redirect("verifyEmail")
+
+@login_required
+def my_gameplan(request):
+    now = timezone.localtime()
+    bookings = (
+        request.user.bookings.filter(status=Booking.Status.CONFIRMED, slot__instructor__isnull=True)
+        .filter(Q(slot__date__gt=now.date()) | Q(slot__date=now.date(), slot__start_time__gt=now.time()))
+        .select_related("slot__facility")
+        .order_by("slot__date", "slot__start_time", "pk")
+    )
+    return render(request, "accounts/my_gameplan/dashboard.html", {
+        "upcoming_count": bookings.count(),
+        "upcoming_bookings": bookings[:5],
+    })
+
 
 @login_required
 def accountProfile(request):

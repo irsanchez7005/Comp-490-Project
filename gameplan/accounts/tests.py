@@ -1,7 +1,8 @@
-from datetime import timedelta
+from datetime import datetime, time, timedelta, timezone as datetime_timezone
 from decimal import Decimal
 from io import BytesIO
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from PIL import Image
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -9,8 +10,92 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from facility.models import Booking, Facility, Instructor, TimeSlot
 from .models import Profile, User, VerificationCode
 from .forms import EmailLoginForm
+
+@override_settings(TIME_ZONE="UTC")
+class MyGamePlanTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = User.objects.create_user(username="dashboard-golfer", email="dashboard@example.com")
+        cls.other_user = User.objects.create_user(username="other-golfer", email="other@example.com")
+        cls.now = datetime(2026, 12, 7, 9, 0, tzinfo=datetime_timezone.utc)
+        cls.course = Facility.objects.create(
+            facility_name="Van Nuys Golf Course", official_name="Van Nuys Golf Club",
+            street_address="6550 Odessa Ave", city="Van Nuys", zip_code="91406", sport_type="Golf",
+        )
+
+    def create_booking(self, days_ahead, hour, **fields):
+        slot = TimeSlot.objects.create(
+            facility=self.course, date=self.now.date() + timedelta(days=days_ahead),
+            start_time=time(hour), price_per_player=Decimal("25.00"), holes=18,
+        )
+        return Booking.objects.create(slot=slot, **fields)
+
+    def get_dashboard(self):
+        self.client.force_login(self.user)
+        with patch("django.utils.timezone.now", return_value=self.now):
+            return self.client.get(reverse("my_gameplan"))
+
+    def test_dashboard_requires_login(self):
+        url = reverse("my_gameplan")
+        self.assertRedirects(self.client.get(url), f"{reverse('login')}?next={url}")
+
+    def test_only_own_confirmed_upcoming_course_bookings_are_shown(self):
+        upcoming = self.create_booking(0, 10, user=self.user, num_players=2, total=Decimal("54.75"))
+        excluded = [
+            self.create_booking(1, 10, user=self.other_user),
+            self.create_booking(1, 11, user=self.user, status=Booking.Status.CANCELLED),
+            self.create_booking(-1, 10, user=self.user),
+            self.create_booking(0, 8, user=self.user),
+            self.create_booking(0, 9, user=self.user),
+        ]
+        lesson = self.create_booking(1, 12, user=self.user)
+        lesson.slot.instructor = Instructor.objects.create(
+            facility=self.course, first_name="Ava", last_name="Smith",
+            location="Van Nuys", lesson_type="Golf", hourly_price=40, rating=0,
+        )
+        lesson.slot.save(update_fields=["instructor"])
+        excluded.append(lesson)
+        response = self.get_dashboard()
+        self.assertEqual(response.context["upcoming_count"], 1)
+        self.assertEqual(list(response.context["upcoming_bookings"]), [upcoming])
+        for value in ("Van Nuys Golf Club", "Mon, Dec 7, 2026", "10:00 AM", "2 players",
+                      "18 holes", "Confirmed", "$54.75 total"):
+            self.assertContains(response, value)
+        for booking in excluded:
+            self.assertNotContains(response, reverse("booking_confirmation", args=[booking.pk]))
+
+    def test_summary_counts_all_but_only_the_next_five_are_listed_in_order(self):
+        last = self.create_booking(4, 8, user=self.user)
+        later_today = self.create_booking(0, 14, user=self.user)
+        first = self.create_booking(0, 11, user=self.user)
+        tomorrow = self.create_booking(1, 8, user=self.user)
+        midweek = self.create_booking(2, 8, user=self.user)
+        next_day = self.create_booking(3, 8, user=self.user)
+        response = self.get_dashboard()
+        self.assertEqual(response.context["upcoming_count"], 6)
+        self.assertEqual(list(response.context["upcoming_bookings"]),
+                         [first, later_today, tomorrow, midweek, next_day])
+        self.assertNotContains(response, reverse("booking_confirmation", args=[last.pk]))
+
+    def test_no_upcoming_bookings_shows_courses_link(self):
+        response = self.get_dashboard()
+        self.assertEqual(response.context["upcoming_count"], 0)
+        self.assertContains(response, "No upcoming bookings")
+        self.assertContains(response, f'<a class="btn" href="{reverse("courses")}">Book a Tee Time</a>', count=2, html=True)
+
+    def test_booking_links_open_confirmation_and_my_bookings(self):
+        booking = self.create_booking(1, 10, user=self.user)
+        response = self.get_dashboard()
+        confirmation = reverse("booking_confirmation", args=[booking.pk])
+        self.assertContains(response, f'<a class="btn" href="{confirmation}">View Booking</a>', html=True)
+        self.assertContains(self.client.get(confirmation), f"Booking #{booking.pk}")
+        all_bookings = reverse("my_bookings")
+        self.assertContains(response, f'<a class="btn btn-light" href="{all_bookings}">View All Bookings</a>', html=True)
+        self.assertContains(self.client.get(all_bookings), "Van Nuys Golf Club")
+
 
 class EditProfileTests(TestCase):
     @classmethod
