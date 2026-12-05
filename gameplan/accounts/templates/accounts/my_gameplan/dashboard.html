@@ -54,6 +54,7 @@
             <h3>{{ booking.slot.facility.display_name }}</h3>
             <p>{{ booking.slot.date|date:"D, M j, Y" }} at {{ booking.slot.start_time|time:"g:i A" }}</p>
             <p class="muted">
+              Booking #{{ booking.pk }} &middot;
               {{ booking.num_players }} player{{ booking.num_players|pluralize }}
               {% if booking.slot.holes %}&middot; {{ booking.slot.holes }} holes{% endif %}
               {% if booking.total != None %}&middot; ${{ booking.total }} total{% endif %}
@@ -67,10 +68,7 @@
         {% endfor %}
       </ul>
       {% else %}
-      <div class="empty-state">
-        <strong>No upcoming bookings</strong>
-        <a class="btn" href="{% url 'courses' %}">Book a Tee Time</a>
-      </div>
+      <p class="dashboard-bookings-empty muted">No upcoming bookings</p>
       {% endif %}
     </section>
 
@@ -94,4 +92,11 @@
     </div>
   </aside>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) window.location.reload();
+  });
+</script>
 {% endblock %}

@@ -2,6 +2,7 @@ from datetime import datetime, time, timedelta, timezone as datetime_timezone
 from decimal import Decimal
 from io import StringIO
 from unittest.mock import Mock, patch
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -42,7 +43,7 @@ def create_slot(days_ahead=6, max_players=4):
     )
     return TimeSlot.objects.create(
         facility=facility,
-        date=timezone.localdate() + timedelta(days=days_ahead),
+        date=timezone.localdate(timezone=ZoneInfo("America/Los_Angeles")) + timedelta(days=days_ahead),
         start_time=time(9, 30),
         price_per_player=Decimal("45.00"),
         holes=18,
@@ -152,6 +153,28 @@ class CheckoutViewTests(TestCase):
         self.assertRedirects(
             response, reverse("facility_detail", args=[past_slot.facility.pk])
         )
+
+    @override_settings(TIME_ZONE="UTC")
+    def test_checkout_and_booking_use_local_start_in_winter_and_summer(self):
+        for month, local_hour in ((12, 17), (6, 18)):
+            with self.subTest(month=month):
+                now = datetime(2026, month, 5, 1, tzinfo=datetime_timezone.utc)
+                self.slot.date = now.date() - timedelta(days=1)
+                self.slot.start_time = time(local_hour, 30)
+                self.slot.save(update_fields=["date", "start_time"])
+
+                with patch("django.utils.timezone.now", return_value=now):
+                    detail = self.client.get(self.facility_url)
+                    self.assertEqual(detail.context["slots"], [self.slot])
+                    checkout = self.get_checkout(self.slot.pk, 1)
+                    self.assertEqual(checkout.status_code, 200)
+
+                with patch("django.utils.timezone.now", return_value=now + timedelta(minutes=30)):
+                    self.assertRedirects(self.get_checkout(self.slot.pk, 1), self.facility_url)
+                    selection = {"slot_id": self.slot.pk, "golfers": 1}
+                    response = self.client.post(reverse("book_slot"), {**VALID_PAYMENT, **selection})
+                    self.assertRedirects(response, self.facility_url)
+                    self.assertFalse(Booking.objects.filter(slot=self.slot).exists())
 
     def test_too_few_spots_redirects_to_course(self):
         Booking.objects.create(slot=self.slot, user=self.user, num_players=3)
@@ -356,7 +379,7 @@ class CancelBookingTests(TestCase):
 
 @override_settings(TIME_ZONE="UTC")
 class CourseFilterTests(TestCase):
-    now = datetime(2030, 6, 10, 10, 0, tzinfo=datetime_timezone.utc)
+    now = datetime(2030, 6, 10, 17, 0, tzinfo=datetime_timezone.utc)
     tomorrow = now.date() + timedelta(days=1)
 
     @classmethod
@@ -463,11 +486,11 @@ class CourseFilterTests(TestCase):
         self.assert_courses(response, self.empty)
         self.assertEqual(response.context["facilities"][0].from_price, Decimal("25.00"))
 
-    @override_settings(TIME_ZONE="America/Los_Angeles")
-    def test_availability_uses_the_configured_local_time(self):
+    def test_availability_uses_los_angeles_time_with_utc_settings(self):
         self.add_slot(self.empty, time(2, 59), date=self.now.date())
         self.add_slot(self.empty, time(3, 1), date=self.now.date())
-        response = self.search(date=self.now.date().isoformat(), available="1")
+        with patch("django.utils.timezone.now", return_value=self.now.replace(hour=10)):
+            response = self.search(date=self.now.date().isoformat(), available="1")
         self.assert_courses(response, self.empty)
         self.assertEqual(response.context["facilities"][0].slot_count, 1)
 
@@ -853,7 +876,7 @@ class CourseDetailTests(TestCase):
 
     def test_elapsed_slot_today_is_hidden_and_cannot_be_booked(self):
         slot = create_slot(days_ahead=0)
-        now = datetime.combine(slot.date, time(10), tzinfo=datetime_timezone.utc)
+        now = datetime.combine(slot.date, time(18), tzinfo=datetime_timezone.utc)
         self.client.force_login(create_user())
         selection = {"slot_id": slot.pk, "golfers": 1}
         with patch("django.utils.timezone.now", return_value=now):

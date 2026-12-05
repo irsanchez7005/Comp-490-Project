@@ -14,13 +14,14 @@
     {% for b in bookings %}
     <article class="booking-row {% if b.status == 'cancelled' %}is-cancelled{% endif %}">
       <div class="booking-when">
-        <strong>{{ b.slot.date|date:"D M j" }}</strong> <!-- Display the date of the booking --> 
+        <strong>{{ b.slot.date|date:"D, M j, Y" }}</strong>
         <span>{{ b.slot.start_time|time:"g:i A" }}</span> <!-- Display the start time of the booking -->
       </div>
 <!-- Display the location of the booking -->
       <div class="booking-where">
         <h3>{{ b.slot.facility.display_name }}</h3>
         <p>
+          Booking #{{ b.pk }} &middot;
           {{ b.num_players }} player{{ b.num_players|pluralize }} <!-- Display the number of players for the booking -->
           {% if b.slot.holes %}· {{ b.slot.holes }} holes{% endif %} <!-- Display the number of holes for the booking if available -->
           · ${{ b.slot.price_per_player }} each
@@ -32,7 +33,7 @@
         <span class="status-pill confirmed">Confirmed</span>
         <form method="post" action="{% url 'cancel_booking' b.pk %}">
           {% csrf_token %}
-          <button type="submit" class="link-button">Cancel</button> <!--This button allows the user to cancel the booking by submitting a POST request to the cancel_booking view with the booking's primary key. -->
+          <button type="submit" class="link-button">Cancel booking #{{ b.pk }}</button>
         </form>
         {% else %}
         <span class="status-pill cancelled">Cancelled</span> <!-- If the booking is cancelled, display a "Cancelled" status -->

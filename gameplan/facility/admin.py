@@ -4,6 +4,7 @@ from django import forms
 from django.contrib import admin
 
 from .models import Facility, FacilityLayout, FacilityPhoto, Sport, Instructor, Session, TimeSlot, Booking
+from .tee_times import tee_time_now
 
 
 class TimeSlotForm(forms.ModelForm):
@@ -31,9 +32,10 @@ def generate_tee_times(modeladmin, request, queryset):
     INTERVAL = 15
 
     created = 0
+    today = tee_time_now().date()
     for facility in queryset:
         for day_offset in range(7):
-            day = date.today() + timedelta(days=day_offset)
+            day = today + timedelta(days=day_offset)
             current = OPEN
             while current < CLOSE:
                 _, made = TimeSlot.objects.get_or_create(
@@ -57,9 +59,10 @@ def generate_lesson_times(modeladmin, request, queryset):
     INTERVAL = 60
 
     created = 0
+    today = tee_time_now().date()
     for instructor in queryset:
         for day_offset in range(7):
-            day = date.today() + timedelta(days=day_offset)
+            day = today + timedelta(days=day_offset)
             current = OPEN
             while current < CLOSE:
                 _, made = TimeSlot.objects.get_or_create(

@@ -20,7 +20,7 @@ class MyGamePlanTests(TestCase):
     def setUpTestData(cls):
         cls.user = User.objects.create_user(username="dashboard-golfer", email="dashboard@example.com")
         cls.other_user = User.objects.create_user(username="other-golfer", email="other@example.com")
-        cls.now = datetime(2026, 12, 7, 9, 0, tzinfo=datetime_timezone.utc)
+        cls.now = datetime(2026, 12, 7, 17, 0, tzinfo=datetime_timezone.utc)
         cls.course = Facility.objects.create(
             facility_name="Van Nuys Golf Course", official_name="Van Nuys Golf Club",
             street_address="6550 Odessa Ave", city="Van Nuys", zip_code="91406", sport_type="Golf",
@@ -61,6 +61,7 @@ class MyGamePlanTests(TestCase):
         response = self.get_dashboard()
         self.assertEqual(response.context["upcoming_count"], 1)
         self.assertEqual(list(response.context["upcoming_bookings"]), [upcoming])
+        self.assertNotContains(response, "No upcoming bookings")
         for value in ("Van Nuys Golf Club", "Mon, Dec 7, 2026", "10:00 AM", "2 players",
                       "18 holes", "Confirmed", "$54.75 total"):
             self.assertContains(response, value)
@@ -80,11 +81,40 @@ class MyGamePlanTests(TestCase):
                          [first, later_today, tomorrow, midweek, next_day])
         self.assertNotContains(response, reverse("booking_confirmation", args=[last.pk]))
 
-    def test_no_upcoming_bookings_shows_courses_link(self):
+    def test_no_upcoming_bookings_shows_message_and_one_tee_time_link(self):
+        past = self.create_booking(-1, 10, user=self.user)
+        cancelled = self.create_booking(1, 10, user=self.user, status=Booking.Status.CANCELLED)
+
         response = self.get_dashboard()
         self.assertEqual(response.context["upcoming_count"], 0)
-        self.assertContains(response, "No upcoming bookings")
-        self.assertContains(response, f'<a class="btn" href="{reverse("courses")}">Book a Tee Time</a>', count=2, html=True)
+        self.assertContains(
+            response, '<p class="dashboard-bookings-empty muted">No upcoming bookings</p>', html=True,
+        )
+        self.assertContains(response, "Book a Tee Time", count=1)
+        self.assertContains(
+            response, f'<a class="btn" href="{reverse("courses")}">Book a Tee Time</a>', html=True,
+        )
+        self.assertContains(response, f'''
+            <div class="dashboard-booking-heading">
+              <h2 id="upcoming-title">Upcoming</h2>
+              <a class="btn btn-light" href="{reverse('my_bookings')}">View All Bookings</a>
+            </div>
+        ''', html=True)
+
+        history = self.client.get(reverse("my_bookings"))
+        self.assertCountEqual(history.context["bookings"], [past, cancelled])
+
+    def test_upcoming_cutoff_uses_los_angeles_date_across_utc_midnight(self):
+        self.now = self.now.replace(hour=1)
+        self.create_booking(-1, 16, user=self.user)
+        self.create_booking(-1, 17, user=self.user)
+        upcoming = self.create_booking(-1, 18, user=self.user)
+
+        with timezone.override("Asia/Tokyo"):
+            response = self.get_dashboard()
+
+        self.assertEqual(response.context["upcoming_count"], 1)
+        self.assertEqual(list(response.context["upcoming_bookings"]), [upcoming])
 
     def test_booking_links_open_confirmation_and_my_bookings(self):
         booking = self.create_booking(1, 10, user=self.user)
@@ -95,6 +125,29 @@ class MyGamePlanTests(TestCase):
         all_bookings = reverse("my_bookings")
         self.assertContains(response, f'<a class="btn btn-light" href="{all_bookings}">View All Bookings</a>', html=True)
         self.assertContains(self.client.get(all_bookings), "Van Nuys Golf Club")
+
+    def test_cancelling_upcoming_bookings_updates_dashboard_and_keeps_history(self):
+        first = self.create_booking(1, 10, user=self.user)
+        second = self.create_booking(2, 10, user=self.user)
+        self.client.force_login(self.user)
+        with patch("django.utils.timezone.now", return_value=self.now):
+            dashboard = reverse("my_gameplan")
+            self.assertEqual(self.client.get(dashboard).context["upcoming_count"], 2)
+            for booking, remaining in ((first, [second]), (second, [])):
+                history = self.client.post(reverse("cancel_booking", args=[booking.pk]), follow=True)
+                self.assertRedirects(history, reverse("my_bookings"))
+                booking.refresh_from_db()
+                self.assertEqual(booking.status, Booking.Status.CANCELLED)
+                self.assertCountEqual(history.context["bookings"], [first, second])
+                self.assertNotContains(history, f"Cancel booking #{booking.pk}")
+                self.assertContains(history, '<span class="status-pill cancelled">Cancelled</span>',
+                                    count=2 - len(remaining), html=True)
+                response = self.client.get(dashboard)
+                self.assertIn("no-store", response.headers["Cache-Control"])
+                self.assertEqual(response.context["upcoming_count"], len(remaining))
+                self.assertEqual(list(response.context["upcoming_bookings"]), remaining)
+                self.assertNotContains(response, reverse("booking_confirmation", args=[booking.pk]))
+            self.assertContains(response, "No upcoming bookings")
 
 
 class EditProfileTests(TestCase):

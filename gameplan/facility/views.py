@@ -5,7 +5,6 @@ from django import forms
 from django.db.models import Count, Exists, F, Min, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce, Lower
 from django.shortcuts import get_object_or_404, render, redirect
-from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_time
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -17,6 +16,7 @@ from notifications.services import notify_booking_confirmed, notify_booking_canc
 from .forms import PaymentForm
 from .models import Facility, FacilityPhoto, Booking, Instructor, TimeSlot
 from .pricing import calculate_receipt
+from .tee_times import tee_time_now
 
 from django.http import JsonResponse
 
@@ -58,7 +58,7 @@ def _selection_error(slot, players):
     """Return an error message if the slot can't be booked, else None."""
     if slot is None or players is None: 
         return INVALID_SELECTION_MESSAGE
-    now = timezone.localtime()
+    now = tee_time_now()
     if (slot.date, slot.start_time) <= (now.date(), now.time()):
         return PAST_SLOT_MESSAGE
     if players > _open_spots(slot): 
@@ -147,7 +147,7 @@ class CourseFilterForm(forms.Form):
 
 def facility_list(request):
     """Show courses matching the sidebar filters, with their lowest price and open tee times."""
-    now = timezone.localtime()
+    now = tee_time_now()
     params = request.GET.copy()
     player_labels = {"1 Player": "1", **{f"{n} Players": str(n) for n in range(2, 5)}}
     raw_players = params.get("golfers", "").strip()
@@ -233,7 +233,7 @@ def facility_list(request):
 def instructor_list(request):
     """Show all instructors, with an optional search."""
     instructors = Instructor.objects.select_related("facility").annotate(
-        slot_count=Count("slots", filter=Q(slots__date__gte=timezone.localdate()))
+        slot_count=Count("slots", filter=Q(slots__date__gte=tee_time_now().date()))
     )
 
     q = request.GET.get("q", "").strip()
@@ -251,7 +251,7 @@ def instructor_list(request):
 def instructor_detail(request, pk):
     """Show one instructor with their details."""
     instructor = get_object_or_404(Instructor, pk=pk)
-    today = timezone.localdate()
+    today = tee_time_now().date()
     slots = instructor.slots.filter(date__gte=today).annotate(
         taken=Coalesce(
             Sum(
@@ -284,7 +284,7 @@ def facility_detail(request, pk):
         ] + [photo for photo in photos if photo.image or photo.filename not in demo_captions]
     for photo in photos:
         photo.demo_caption = demo_captions.get(photo.filename) if not photo.image else None
-    now = timezone.localtime()
+    now = tee_time_now()
 
     try:
         selected_date = parse_date(request.GET.get("date", ""))
@@ -471,7 +471,7 @@ def facility_search(request):
 """Initial view for the home page, which displays a selection of featured golf courses."""
 def home(request):
     """Show the home page with 4 random courses."""
-    today = timezone.localdate() 
+    today = tee_time_now().date()
 
     facilities = Facility.objects.annotate(   
         from_price=Min(
