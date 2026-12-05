@@ -15,6 +15,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth import logout, update_session_auth_hash
 from facility.models import Booking, Facility
+from facility.tee_times import tee_time_now
 from .forms import AccountRegisterForm
 from django.contrib.auth.decorators import login_required
 from .verification import send_email_code, send_password_reset_code,seconds_until_can_send, codeLockSeconds, MAX_CODE_ATTEMPTS, CODE_LOCK_SECONDS
@@ -23,6 +24,7 @@ from .forms import VerifyCodeForm, EmailLoginForm, ProfileForm, ProfilePhotoForm
 from django.http import JsonResponse
 from django.urls import reverse
 from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
 from django.contrib.auth.views import LoginView
 from django.contrib.auth.forms import SetPasswordForm
 from django.db import transaction
@@ -130,8 +132,9 @@ def resendCode(request):
     return redirect("verifyEmail")
 
 @login_required
+@never_cache
 def my_gameplan(request):
-    now = timezone.localtime()
+    now = tee_time_now()
     bookings = (
         request.user.bookings.filter(status=Booking.Status.CONFIRMED, slot__instructor__isnull=True)
         .filter(Q(slot__date__gt=now.date()) | Q(slot__date=now.date(), slot__start_time__gt=now.time()))

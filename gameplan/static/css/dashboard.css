@@ -36,11 +36,13 @@
 .dashboard-booking-heading, .dashboard-booking { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .dashboard-booking-heading, .dashboard-booking { justify-content: space-between; }
 .dashboard-bookings { margin: 10px 0 0; padding: 0; list-style: none; }
+.dashboard-bookings-empty { margin: 10px 0 0; font-size: 14px; }
 .dashboard-booking { padding: 14px 0; border-bottom: 1px solid var(--border); }
 .dashboard-booking:last-child { padding-bottom: 0; border-bottom: 0; }
 .dashboard-booking h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 .dashboard-booking p { margin: 4px 0 0; font-size: 14px; }
-.my-gameplan .dashboard-booking-heading .btn, .my-gameplan .dashboard-booking .btn { margin: 0; }
+.my-gameplan .dashboard-booking-heading .btn { margin: 0; margin-inline-start: auto; }
+.my-gameplan .dashboard-booking .btn { margin: 0; }
 .dashboard-booking-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .my-gameplan .dashboard-booking-actions .btn { padding: 8px 13px; border-radius: 99px; font-size: 13px; }
 .my-gameplan .empty-state { min-height: 155px; padding: 32px 12px; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; color: var(--muted); }
